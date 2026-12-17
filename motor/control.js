@@ -78,7 +78,12 @@
   }
 
   // ---------- Missatges a les pantalles ----------
-  function envia(w, msg) { try { if (w && !w.closed) w.postMessage(msg, '*'); } catch (e) { /* tancada */ } }
+  // Només amb finestres del mateix lloc: si no, una web de fora que obrís la taula podria fer-se
+  // passar per la pantalla i rebre el contingut desxifrat. Amb file:// l'origen és opac ('null').
+  const esLocal = location.protocol === 'file:';
+  const DESTI = esLocal ? '*' : location.origin;
+  const delMateixLloc = (e) => (esLocal ? e.origin === 'null' || e.origin === 'file://' : e.origin === location.origin);
+  function envia(w, msg) { try { if (w && !w.closed) w.postMessage(msg, DESTI); } catch (e) { /* tancada */ } }
   const finestresDirecte = () => [ifDir.contentWindow, E.pantalla];
 
   function ctxDe(ref, reproduir) {
@@ -275,6 +280,7 @@
     ['pregunta-temps', 'Pregunta amb el temps en gran', { text: '', detall: '' }],
     ['text', 'Text o cita', { text: '', autor: '' }],
     ['llista', 'Llista', { titol: '', items: [] }],
+    ['recollides', 'Preguntes per als experts (conclusions)', {}],
     ['temporitzador', 'Temporitzador a tota pantalla', {}],
     ['portada', 'Portada', {}],
   ];
@@ -843,6 +849,7 @@
 
   // ---------- Missatges de les pantalles ----------
   addEventListener('message', async (e) => {
+    if (!delMateixLloc(e)) return;
     const m = e.data || {};
     const w = e.source;
     if (m.t === 'hola') {
@@ -903,8 +910,10 @@
       enviaTemps();
       $('#desat').textContent = { url: 'Només lectura', navegador: 'Es desa en aquest navegador', web: 'Es desa en aquest dispositiu' }[m.tipus] || `Carpeta: ${m.nom}`;
       if (m.precarrega) {
-        m.precarrega((n, total) => {
-          $('#desat').textContent = n < total ? `Baixant per anar sense internet (${n}/${total})` : 'Llest per anar sense internet';
+        m.precarrega((n, total, errors) => {
+          if (n < total) $('#desat').textContent = `Baixant per anar sense internet (${n}/${total})`;
+          else if (errors) $('#desat').textContent = `Sense internet hi faltarien ${errors} fitxers`;
+          else $('#desat').textContent = 'Llest per anar sense internet';
         });
       }
     } catch (e) {

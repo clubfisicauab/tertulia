@@ -145,13 +145,20 @@ class MagatzemXifrat {
   async existeixMedia(nom) {
     return !!this.mediaPublicada[nom] || !!(await BD.get(this.bd, this.prefix + 'media/' + nom));
   }
-  // Baixa tots els fitxers de la sessió perquè quedin guardats i es pugui seguir sense internet.
+  // Desa l'app i tots els fitxers de la sessió a la còpia de sw.js (mateix nom de memòria), des de la
+  // pàgina mateixa: no cal esperar que sw.js ja controli la pàgina. Torna quants no s'han pogut desar.
   async precarrega(progres) {
-    const fitxers = [this.info.fitxer, 'd/index.bin', ...Object.values(this.mediaPublicada).map((m) => m.f)];
+    if (!('caches' in window)) return -1;
+    const cache = await caches.open('tertulia-v1');
+    let app = [];
+    try { app = await (await fetch('app-fitxers.json', { cache: 'no-cache' })).json(); } catch (e) { /* sense llista */ }
+    const fitxers = [...app, this.info.fitxer, 'd/index.bin', ...Object.values(this.mediaPublicada).map((m) => m.f)];
     let n = 0;
+    let errors = 0;
     for (const f of fitxers) {
-      try { await (await fetch(f)).arrayBuffer(); } catch (e) { /* sense xarxa: ja ho farà després */ }
-      progres(++n, fitxers.length);
+      try { await cache.add(new Request(f, { cache: 'reload' })); } catch (e) { errors++; }
+      progres(++n, fitxers.length, errors);
     }
+    return errors;
   }
 }

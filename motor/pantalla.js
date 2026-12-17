@@ -16,7 +16,12 @@
   let video = null;             // vídeo de la capa actual
   let activat = false;          // algú ha fet clic aquí: el navegador ja deixa sonar els vídeos
 
-  const parla = (msg) => { try { control && control.postMessage(msg, '*'); } catch (e) { /* taula tancada */ } };
+  // Només parlem amb pàgines del mateix lloc. Amb file:// l'origen és opac i no es pot dir quin és,
+  // però cap web de fora pot obrir fitxers locals.
+  const local = location.protocol === 'file:';
+  const DESTI = local ? '*' : location.origin;
+  const delMateixLloc = (e) => (local ? e.origin === 'null' || e.origin === 'file://' : e.origin === location.origin);
+  const parla = (msg) => { try { control && control.postMessage(msg, DESTI); } catch (e) { /* taula tancada */ } };
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -347,6 +352,7 @@
   }, 500);
 
   addEventListener('message', (e) => {
+    if (!delMateixLloc(e)) return;
     const m = e.data || {};
     if (m.t === 'ping') {           // la taula s'ha recarregat i ens torna a buscar
       control = e.source;
