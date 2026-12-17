@@ -1,0 +1,32 @@
+/* Estil de l'exposició L'era atòmica (CCCB). Colors mesurats sobre els cartells. */
+:root {
+  --p-fons: #60C0D0;
+  --p-titol: #B80C12;
+  --p-text: #0D0D0D;
+  --p-vora: #FFFFFF;
+  --p-font-titol: 'Rammetto One', serif;
+  --p-font-text: 'Albert Sans', sans-serif;
+  --p-font-peu: 'EB Garamond', serif;
+}
+
+/* Fons que es poden triar per a cada fitxa (TEMA.fons). Serveixen també per al rellotge del racó.
+   Els retalls del collage estan retallats sobre blau: en altres fons no surten. */
+.fons-groc { --p-fons: #F8F058; }
+.fons-blanc { --p-fons: #FFFFFF; }
+.fons-negre { --p-fons: #0D0D0D; --p-text: #FFFFFF; color: #FFFFFF; }
+.fons-negre .pregunta, .fons-negre .pt-pregunta, .fons-negre .llista-titol,
+.fons-negre .recollides-titol, .fons-negre .portada-titol { color: #E8323A; }
+.capa.fons-groc .retall, .capa.fons-blanc .retall, .capa.fons-negre .retall { display: none; }
+
+/* La fletxa dels cartells, a baix a la dreta de les pantalles de text. */
+.capa.tipus-llista::after,
+.capa.tipus-recollides::after {
+  content: '→';
+  position: absolute;
+  right: 4vw;
+  bottom: 2.6vw;
+  font-family: var(--p-font-text);
+  font-weight: 300;
+  font-size: 5vw;
+  line-height: 1;
+}

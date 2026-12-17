@@ -1,0 +1,173 @@
+/* Estructura de la pantalla. Els colors i les fonts els posa el tema (variables --p-*). */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+body {
+  font-family: var(--p-font-text, sans-serif);
+  color: var(--p-text, #000);
+  -webkit-font-smoothing: antialiased;
+}
+#escena { position: fixed; inset: 0; }
+
+.capa {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--p-fons, #fff);
+  color: var(--p-text, #000);
+  transition: opacity .2s ease;
+}
+.capa.entra, .capa.surt { opacity: 0; }
+.capa.tipus-negre, .capa.cinema { background: #000; }
+.mini .capa { transition: none; }
+@media (prefers-reduced-motion: reduce) { .capa { transition: none; } }
+
+.retall { position: absolute; pointer-events: none; user-select: none; }
+
+/* Franja: on som */
+.franja {
+  position: absolute; top: 3vw; left: 4vw; right: 18vw; z-index: 2;
+  display: flex; gap: 1.6vw; align-items: baseline;
+  font-size: 1.6vw; line-height: 1.2;
+}
+.franja-seccio { font-weight: 800; color: var(--p-titol); }
+.franja-titol { font-weight: 600; }
+
+/* Pregunta */
+.pregunta-zona {
+  position: absolute; left: 4vw; top: 8vw; bottom: 10vw; width: 62vw; z-index: 1;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.pregunta {
+  font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol);
+  font-size: 5.6vw; line-height: 1.08; text-wrap: balance;
+}
+.pregunta-detall {
+  margin-top: 2.2vw; max-width: 54vw;
+  font-size: 2.3vw; font-weight: 600; line-height: 1.25; text-wrap: pretty;
+}
+.pregunta.buida { opacity: .45; }
+
+/* Imatges i vídeos curts: com una làmina enganxada, amb peu "fig. N" */
+.placa {
+  position: absolute; left: 50%; top: 53%; z-index: 1;
+  transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: flex-start;
+}
+.placa img, .placa video {
+  display: block; max-width: 86vw; max-height: 72vh; height: auto; object-fit: contain;
+  border: .45vw solid var(--p-vora, #fff); background: var(--p-vora, #fff);
+}
+.peu {
+  display: flex; gap: 1.2vw; align-items: baseline; margin-top: .9vw; max-width: 86vw;
+  font-family: var(--p-font-peu); font-style: italic; font-size: 2vw; line-height: 1.2;
+}
+
+/* Imatges a tota pantalla: el bloc a dalt i el peu a baix, per sobre de la imatge */
+.capa.foto { background: #000; }
+.foto-media { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.foto-omple .foto-media { object-fit: cover; }
+.foto-sencera .foto-media { object-fit: contain; }
+.capa.foto .franja { top: 2vw; left: 2.4vw; right: auto; padding: .5vw 1vw; background: var(--p-fons); }
+.peu-sobre {
+  position: absolute; left: 2.4vw; bottom: 2vw; z-index: 2; margin: 0; max-width: 70vw;
+  padding: .4vw 1vw; background: var(--p-fons);
+}
+
+/* Pregunta + temps: la pregunta a dalt, el temps en gran i un regle que es buida */
+.pt-zona {
+  position: absolute; left: 4vw; right: 6vw; top: 7vw; height: 22vw; z-index: 1;
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.pt-pregunta {
+  font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol);
+  font-size: 4.4vw; line-height: 1.08; text-wrap: balance;
+}
+.pt-detall { margin-top: 1.2vw; max-width: 70vw; font-size: 1.9vw; font-weight: 600; line-height: 1.25; }
+.pt-temps { position: absolute; left: 4vw; right: 4vw; bottom: 3.4vw; z-index: 1; }
+.pt-digits {
+  font-size: 17vw; font-weight: 800; line-height: .82; letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+.pt-digits.poc { color: var(--p-titol); }
+.pt-regle {
+  position: relative; height: 3vw; margin-top: 1.6vw; border: .3vw solid currentColor;
+  background: repeating-linear-gradient(to right, currentColor 0 .25vw, transparent .25vw calc(100% / var(--minuts, 15)));
+}
+.pt-ple { position: absolute; left: 0; top: 0; bottom: 0; background: currentColor; transition: width .25s linear; }
+.pt-digits.poc + .pt-regle .pt-ple { background: var(--p-titol); }
+
+/* Vídeos llargs: a tota pantalla, sobre negre */
+.cinema video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+
+/* Portada i pantalla de repòs */
+.portada {
+  position: absolute; left: 5vw; top: 0; bottom: 0; width: 58vw; z-index: 1;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.portada-titol {
+  font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol);
+  font-size: 6.4vw; line-height: 1.04; text-wrap: balance;
+}
+.portada-activitat { margin-top: 3vw; font-size: 2.6vw; font-weight: 800; }
+.portada-data { margin-top: .3vw; font-size: 2.1vw; font-weight: 600; }
+.logos {
+  position: absolute; left: 5vw; bottom: 3.6vw; z-index: 1;
+  display: flex; gap: 2.8vw; align-items: center;
+}
+.logos img { height: 4vw; width: auto; max-width: 13vw; object-fit: contain; }
+
+/* Llistes (principis) */
+.llista-zona, .recollides-zona {
+  position: absolute; left: 4vw; right: 17vw; top: 7vw; bottom: 6vw; z-index: 1;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.llista-titol, .recollides-titol {
+  font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol);
+  font-size: 3.6vw; line-height: 1.08; margin-bottom: 3vw; text-wrap: balance;
+}
+.llista-items, .recollides-items { list-style: none; counter-reset: n; }
+.llista-items { font-size: 2.2vw; font-weight: 600; line-height: 1.25; }
+.llista-items.dues-columnes { columns: 2; column-gap: 4vw; }
+.llista-items li, .recollides-items li {
+  counter-increment: n; display: grid; break-inside: avoid;
+}
+.llista-items li { grid-template-columns: 3.2vw 1fr; margin-bottom: 1.5vw; }
+.recollides-items { font-size: 2.5vw; font-weight: 700; line-height: 1.22; }
+.recollides-items li { grid-template-columns: 3.8vw 1fr; margin-bottom: 1.8vw; }
+.llista-items li::before, .recollides-items li::before {
+  content: counter(n); font-family: var(--p-font-titol); color: var(--p-titol);
+}
+.buit { font-size: 2.2vw; font-weight: 600; opacity: .6; }
+
+/* Text o cita */
+.cita {
+  position: absolute; left: 4vw; top: 8vw; bottom: 10vw; width: 70vw; z-index: 1;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.cita-text { font-size: 4vw; font-weight: 700; line-height: 1.18; text-wrap: balance; }
+.cita-autor { margin-top: 2vw; font-family: var(--p-font-peu); font-style: italic; font-size: 2.2vw; }
+
+/* Temporitzador */
+.temps-gran {
+  position: absolute; inset: 0; z-index: 1; display: grid; place-items: center;
+  font-size: 24vw; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+}
+.temps-gran.poc { color: var(--p-titol); }
+#rellotge {
+  position: fixed; top: 2.2vw; right: 3vw; z-index: 5;
+  padding: .4vw .9vw; background: var(--p-fons);
+  font-size: 3.2vw; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+}
+#rellotge.poc { color: var(--p-titol); }
+#rellotge.fi { background: var(--p-titol); color: #fff; }
+
+/* Avís per a qui munta la pantalla (no surt a pantalla completa) */
+#avis {
+  position: fixed; left: 3vw; bottom: 3vw; z-index: 10; max-width: 46vw;
+  padding: 1.4vw 1.8vw; background: #fff; color: #000; border: .2vw solid #000;
+  font-family: var(--p-font-text, sans-serif); font-size: 1.4vw; line-height: 1.35;
+}
+#avis p + p { margin-top: .6vw; }
+#avis.activat .avis-so { display: none; }
+.mini #avis { display: none; }
+.sense-cursor, .sense-cursor * { cursor: none !important; }

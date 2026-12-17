@@ -1,0 +1,11 @@
+{
+  "versio": 1,
+  "hash": "SHA-512",
+  "iteracions": 300000,
+  "claus": [
+    {
+      "sal": "ICYJDPEtlonjaw6J8cVw2g==",
+      "dek": "ypkEHZDXePu9eqCes/jhyh4WTTJwlCnel0VD7pciCvUrbqJHyZ9cKzw7E7/YTqlDHkryU3V1HpmLxwxO"
+    }
+  ]
+}
