@@ -736,6 +736,7 @@
   // ---------- Desar ----------
   function programaDesa() {
     $('#desat').textContent = 'Desant…';
+    if (E.magatzem && E.magatzem.envia && !E.enviant) $('#b-envia-canvis').textContent = 'Envia els meus canvis';
     clearTimeout(E.desaPendent);
     E.desaPendent = setTimeout(desa, 600);
   }
@@ -812,6 +813,39 @@
     a.remove();
     tancaMenu();
   });
+  // Versió web: envia la còpia d'aquest dispositiu (guió i fitxers afegits) a qui munta les sessions.
+  async function enviaCanvis() {
+    if (E.enviant) return;
+    let nom = localStorage.getItem('tertulia-nom') || '';
+    nom = (prompt('Com et dius? (perquè sàpiguen de qui són aquests canvis)', nom) || '').trim();
+    if (!nom) return;
+    localStorage.setItem('tertulia-nom', nom);
+    let dispositiu = localStorage.getItem('tertulia-dispositiu');
+    if (!dispositiu) {
+      dispositiu = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('tertulia-dispositiu', dispositiu);
+    }
+    const b = $('#b-envia-canvis');
+    E.enviant = true;
+    b.disabled = true;
+    try {
+      if (E.desaPendent) await desa();
+      await E.magatzem.enviaCanvis(nom, dispositiu, (fet, total) => {
+        b.textContent = total > 1 ? `Enviant… ${fet}/${total}` : 'Enviant…';
+      });
+      const d = new Date();
+      b.textContent = `Enviat a les ${d.getHours()}:${dosXifres(d.getMinutes())}`;
+      avis('Canvis enviats. Si en fas més, torna a prémer el botó: arribarà la versió nova.');
+    } catch (e) {
+      b.textContent = 'Envia els meus canvis';
+      avis(`No s'han pogut enviar: ${e.message}. Els canvis continuen desats en aquest dispositiu.`, true);
+    } finally {
+      E.enviant = false;
+      b.disabled = false;
+    }
+  }
+  $('#b-envia-canvis').addEventListener('click', enviaCanvis);
+
   $('#m-canvia').addEventListener('click', async () => {
     if (E.desaPendent) await desa();
     location.href = location.pathname;
@@ -909,6 +943,7 @@
       mostraDirecte({});
       enviaTemps();
       $('#desat').textContent = { url: 'Només lectura', navegador: 'Es desa en aquest navegador', web: 'Es desa en aquest dispositiu' }[m.tipus] || `Carpeta: ${m.nom}`;
+      $('#b-envia-canvis').hidden = !m.envia;
       if (m.precarrega) {
         m.precarrega((n, total, errors) => {
           if (n < total) $('#desat').textContent = `Baixant per anar sense internet (${n}/${total})`;
@@ -962,7 +997,7 @@
     $('#web-codi').hidden = true;
     const ul = $('#web-sessions');
     ul.replaceChildren(...index.sessions.map((s) => h('li', null, h('button', {
-      type: 'button', class: 'boto gran', onclick: () => obre(new MagatzemXifrat(clau, s)),
+      type: 'button', class: 'boto gran', onclick: () => obre(new MagatzemXifrat(clau, s, index.envia)),
     }, [h('span', null, [s.etiqueta ? `${s.etiqueta}. ` : '', s.titol]), s.data ? h('span', { class: 'web-data' }, dataLlarga(s.data)) : null]))));
     $('#web-llista').hidden = false;
     return true;

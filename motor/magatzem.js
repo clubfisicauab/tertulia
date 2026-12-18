@@ -30,6 +30,15 @@ const BD = {
       tx.onerror = () => ko(tx.error);
     });
   },
+  // Totes les claus que comencen per prefix.
+  async claus(nom, prefix) {
+    const db = await BD.obre(nom);
+    return new Promise((ok, ko) => {
+      const r = db.transaction('kv').objectStore('kv').getAllKeys(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => ko(r.error);
+    });
+  },
 };
 
 class MagatzemCarpeta {
@@ -104,9 +113,11 @@ class MagatzemURL {
 // codi. El que es canvia en directe (el relator, imatges enganxades...) es desa en aquest dispositiu,
 // amb la revisió de la versió publicada de la qual parteix.
 class MagatzemXifrat {
-  constructor(clau, info) {
+  constructor(clau, info, envia) {
     this.clau = clau;
     this.info = info;           // { id, titol, etiqueta, data, fitxer, revisio }
+    this.envia = envia || null; // { url, testimoni }: on es poden enviar els canvis (eines/servidor.mjs)
+    this.publicada = null;
     this.nom = info.titol;
     this.tipus = 'web';
     this.bd = 'tertulia-web';
@@ -119,16 +130,73 @@ class MagatzemXifrat {
     const publicada = JSON.parse(await XIFRAT.text(this.clau, await r.arrayBuffer()));
     this.mediaPublicada = publicada._media || {};
     delete publicada._media;
+    this.publicada = JSON.parse(JSON.stringify(publicada));
     const local = await BD.get(this.bd, this.prefix + 'sessio');
     if (!local) return publicada;
+    // Si un dia es va triar continuar amb la còpia d'aquí sobre una versió vella, ja no se sap de quina
+    // versió publicada parteix: en ajuntar-ho no es prendrà res com a esborrat.
+    this.baseVella = local.baseVella || null;
     if (local.base === this.info.revisio) return local.sessio;
-    const nova = confirm("Hi ha una versió nova del guió d'aquesta sessió.\n\nD'acord: fes servir la nova (es perden els canvis fets en aquest dispositiu).\nCancel·la: continua amb la d'aquest dispositiu.");
-    if (nova) return publicada;
-    await BD.put(this.bd, this.prefix + 'sessio', { base: this.info.revisio, sessio: local.sessio });
+    const enviat = await BD.get(this.bd, this.prefix + 'enviat').catch(() => null);
+    const quan = enviat ? new Date(enviat.quan) : null;
+    const estat = !this.envia ? ''
+      : quan && enviat.desat >= (local.desat || 0) ? `\n\nEls teus canvis ja es van enviar (${quan.toLocaleDateString('ca')}, ${quan.toLocaleTimeString('ca', { hour: '2-digit', minute: '2-digit' })}).`
+        : "\n\nCOMPTE: els teus canvis no s'han enviat. Prem Cancel·la i, després, «Envia els meus canvis».";
+    const nova = confirm(`Hi ha una versió nova del guió d'aquesta sessió.\n\nD'acord: fes servir la nova (es perden els canvis fets en aquest dispositiu).\nCancel·la: continua amb la d'aquest dispositiu.${estat}`);
+    if (nova) { this.baseVella = null; return publicada; }
+    this.baseVella = local.baseVella || local.base || '?';
+    await BD.put(this.bd, this.prefix + 'sessio', { ...local, base: this.info.revisio, baseVella: this.baseVella });
     return local.sessio;
   }
   desaSessio(s) {
-    return BD.put(this.bd, this.prefix + 'sessio', { base: this.info.revisio, sessio: JSON.parse(JSON.stringify(s)) });
+    return BD.put(this.bd, this.prefix + 'sessio', { base: this.info.revisio, baseVella: this.baseVella || null, desat: Date.now(), sessio: JSON.parse(JSON.stringify(s)) });
+  }
+  // Envia la sessió d'aquest dispositiu i els fitxers afegits aquí a eines/servidor.mjs. Primer els
+  // fitxers, un per petició; l'últim, el guió, que tanca l'enviament. progres(fet, total).
+  async enviaCanvis(nom, dispositiu, progres) {
+    if (!this.envia) throw new Error('aquesta publicació no té on enviar');
+    const local = await BD.get(this.bd, this.prefix + 'sessio');
+    if (!local) throw new Error('no hi ha cap canvi fet en aquest dispositiu');
+    const capcal = { 'x-testimoni': this.envia.testimoni };
+    const id = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const base = `${this.envia.url}/e/${id}`;
+    const pujaUn = async (url, cos, tipus) => {
+      let r;
+      try {
+        r = await fetch(url, { method: 'PUT', headers: { ...capcal, 'content-type': tipus }, body: cos });
+      } catch (e) {
+        throw new Error("no s'ha pogut connectar amb l'ordinador que rep els canvis (potser està apagat)");
+      }
+      if (!r.ok) throw new Error(`el servidor ha respost ${r.status}`);
+      return r.json();
+    };
+    const prefixMedia = this.prefix + 'media/';
+    const claus = await BD.claus(this.bd, prefixMedia);
+    const textos = {};
+    for (const k of await BD.claus(this.bd, this.prefix + 'text/')) textos[k.slice((this.prefix + 'text/').length)] = await BD.get(this.bd, k);
+    const total = claus.length + 1;
+    let fet = 0;
+    progres(fet, total);
+    for (const k of claus) {
+      const blob = await BD.get(this.bd, k);
+      await pujaUn(`${base}/media/${encodeURIComponent(k.slice(prefixMedia.length))}`, blob, blob.type || 'application/octet-stream');
+      progres(++fet, total);
+    }
+    const r = await pujaUn(`${base}/sessio`, JSON.stringify({
+      format: 1,
+      nom,
+      dispositiu,
+      sessioId: this.info.id,
+      base: local.baseVella || local.base,
+      baseSessio: !local.baseVella && local.base === this.info.revisio ? this.publicada : null,
+      sessio: local.sessio,
+      media: claus.map((k) => k.slice(prefixMedia.length)),
+      textos,
+      enviat: new Date().toISOString(),
+    }), 'application/json');
+    progres(++fet, total);
+    await BD.put(this.bd, this.prefix + 'enviat', { quan: Date.now(), desat: local.desat || Date.now() });
+    return r;
   }
   escriu(nom, contingut) { return BD.put(this.bd, this.prefix + 'text/' + nom, contingut); }
   async llegeixMedia(nom) {
