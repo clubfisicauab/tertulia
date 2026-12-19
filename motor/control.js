@@ -624,11 +624,33 @@
       avis(`Afegit a ${desti.seccio.nom}: ${nom}`);
     }
   }
-  async function afegeixEnllac(url) {
-    if (/youtu\.?be/.test(url)) {
+  // A la web, l'ordinador de qui munta les sessions (eines/servidor.mjs) baixa el vídeo i el torna
+  // en H.264: queda desat com qualsevol altre fitxer i funciona sense internet.
+  async function baixaYoutube(url) {
+    const srv = E.magatzem && E.magatzem.envia;
+    if (!srv) {
       avis("Els vídeos de YouTube s'han de baixar abans de la sessió. Arrossega aquí el fitxer del vídeo.", true);
       return;
     }
+    const desti = seccioDesti();
+    const d = h('div', { class: 'avis-c' }, 'Baixant el vídeo de YouTube… Pot trigar un minut o dos. Pots continuar treballant.');
+    $('#avisos').append(d);
+    try {
+      const r = await fetch(`${srv.url}/yt?u=${encodeURIComponent(url)}`, { headers: { 'x-testimoni': srv.testimoni } });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.error || `error ${r.status}`);
+      }
+      const b = await r.blob();
+      const titol = decodeURIComponent(r.headers.get('x-nom') || 'video-youtube');
+      await afegeixFitxers([new File([b], `${titol}.mp4`, { type: 'video/mp4' })], desti);
+    } catch (e) {
+      const msg = e instanceof TypeError ? "no hi ha connexió amb l'ordinador que els baixa (potser està apagat)" : e.message;
+      avis(`No s'ha pogut baixar el vídeo: ${msg}. També el pots baixar tu i arrossegar-lo aquí.`, true);
+    } finally { d.remove(); }
+  }
+  async function afegeixEnllac(url) {
+    if (/youtu\.?be/.test(url)) { baixaYoutube(url); return; }
     try {
       const r = await fetch(url);
       if (!r.ok) throw new Error();
