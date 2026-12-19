@@ -626,7 +626,7 @@
   }
   // A la web, l'ordinador de qui munta les sessions (eines/servidor.mjs) baixa el vídeo i el torna
   // en H.264: queda desat com qualsevol altre fitxer i funciona sense internet.
-  async function baixaYoutube(url) {
+  async function baixaYoutube(url, ini, fi) {
     const srv = E.magatzem && E.magatzem.envia;
     if (!srv) {
       avis("Els vídeos de YouTube s'han de baixar abans de la sessió. Arrossega aquí el fitxer del vídeo.", true);
@@ -636,28 +636,50 @@
     const d = h('div', { class: 'avis-c' }, 'Baixant el vídeo de YouTube… Pot trigar un minut o dos. Pots continuar treballant.');
     $('#avisos').append(d);
     try {
-      const r = await fetch(`${srv.url}/yt?u=${encodeURIComponent(url)}`, { headers: { 'x-testimoni': srv.testimoni } });
+      const q = new URLSearchParams({ u: url });
+      if (ini) q.set('ini', ini);
+      if (fi) q.set('fi', fi);
+      const r = await fetch(`${srv.url}/yt?${q}`, { headers: { 'x-testimoni': srv.testimoni } });
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));
         throw new Error(err.error || `error ${r.status}`);
       }
       const b = await r.blob();
-      const titol = decodeURIComponent(r.headers.get('x-nom') || 'video-youtube');
+      const titol = decodeURIComponent(r.headers.get('x-nom') || 'video-youtube') + (ini || fi || /[?&](t|start)=/.test(url) ? '-tros' : '');
       await afegeixFitxers([new File([b], `${titol}.mp4`, { type: 'video/mp4' })], desti);
     } catch (e) {
       const msg = e instanceof TypeError ? "no hi ha connexió amb l'ordinador que els baixa (potser està apagat)" : e.message;
       avis(`No s'ha pogut baixar el vídeo: ${msg}. També el pots baixar tu i arrossegar-lo aquí.`, true);
     } finally { d.remove(); }
   }
+  // Si el navegador no pot baixar la imatge (la web no ho permet), ho prova l'ordinador de qui
+  // munta les sessions; si l'enllaç és una pàgina, en treu la imatge principal.
+  async function imatgeDelServidor(url) {
+    const srv = E.magatzem && E.magatzem.envia;
+    if (!srv) return null;
+    const r = await fetch(`${srv.url}/img?u=${encodeURIComponent(url)}`, { headers: { 'x-testimoni': srv.testimoni } });
+    if (!r.ok) return null;
+    const b = await r.blob();
+    let nom = decodeURIComponent(r.headers.get('x-nom') || 'imatge');
+    if (!/\.\w{2,4}$/.test(nom)) nom += '.' + (b.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+    return new File([b], nom, { type: b.type });
+  }
   async function afegeixEnllac(url) {
     if (/youtu\.?be/.test(url)) { baixaYoutube(url); return; }
+    const desti = seccioDesti();
     try {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error();
-      const b = await r.blob();
-      if (!/^(image|video)\//.test(b.type)) throw new Error();
-      const nom = decodeURIComponent(new URL(url).pathname.split('/').pop() || 'imatge');
-      await afegeixFitxers([new File([b], nom, { type: b.type })], seccioDesti());
+      let file = null;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error();
+        const b = await r.blob();
+        if (!/^(image|video)\//.test(b.type)) throw new Error();
+        file = new File([b], decodeURIComponent(new URL(url).pathname.split('/').pop() || 'imatge'), { type: b.type });
+      } catch (e) {
+        file = await imatgeDelServidor(url).catch(() => null);
+      }
+      if (!file) throw new Error();
+      await afegeixFitxers([file], desti);
     } catch (e) {
       if (/\.(jpe?g|png|gif|webp|avif|svg)(\?|$)/i.test(url)) {
         const d = seccioDesti();
@@ -677,6 +699,8 @@
     if (!text) return;
     e.preventDefault();
     if (/^https?:\/\/\S+$/.test(text)) { afegeixEnllac(text); return; }
+    const tros = /^(https?:\/\/\S*youtu\.?be\S*)\s+(\d[\d:.hms]*)\s*[-–]\s*(\d[\d:.hms]*)$/.exec(text);
+    if (tros) { baixaYoutube(tros[1], tros[2], tros[3]); return; }
     const d = seccioDesti();
     afegeix(d.seccio, { tipus: 'text', text }, d.despres, false);
   });
