@@ -1235,7 +1235,7 @@
       ...m.envia, sessio: m.info.id, nom: elMeuNom(), local: E.sessio, acord: m.acord,
       enAcord() { m.acord = E.compartit.acord; desaAviat(); },
       enCanvi: arribenCanvis,
-      enEstat(e) { E.xarxa.estat = e; pintaXarxa(); },
+      enEstat(e) { E.xarxa.estat = e; pintaXarxa(); if (e === 'fora') miraBloqueig(); },
       enGent(g) { E.gent = g; pintaGent(); },
       enMedia: arribenFitxers,
       enPujada(nom) { E.xarxa.puja = nom; pintaXarxa(); },
@@ -1249,10 +1249,19 @@
   addEventListener('online', () => { if (E.compartit) E.compartit.torna(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && E.compartit) E.compartit.torna(); });   // un mòbil que es desperta
   function pintaXarxa() {
-    const { estat, puja } = E.xarxa;
-    $('#desat').textContent = estat === 'fora' ? 'Sense connexió: es desa aquí i ja s\'enviarà'
+    const { estat, puja, blocada } = E.xarxa;
+    $('#desat').textContent = estat === 'fora' ? [blocada ? 'Connexió blocada pel navegador' : 'Sense connexió: es desa aquí', E.baixat].filter(Boolean).join('. ')
       : estat === 'connectant' ? 'Connectant…' : puja ? 'Pujant un fitxer…' : estat === 'enviant' ? 'Enviant…' : ['Compartit', E.baixat].filter(Boolean).join('. ');
     $('#desat').classList.toggle('fora', estat === 'fora');
+  }
+  // En un ordinador amb Tailscale, el servidor és a la seva xarxa pròpia, i Chrome demana permís per anar-hi.
+  // Si es diu que no, no torna a preguntar i només es veuria «Sense connexió».
+  async function miraBloqueig() {
+    const p = await navigator.permissions.query({ name: 'local-network-access' }).catch(() => null);
+    const blocada = !!p && p.state === 'denied';
+    if (blocada && !E.xarxa.blocada) avis("El navegador no deixa connectar amb els altres. Clica la icona que hi ha a l'esquerra de l'adreça, permet «Xarxa local» i torna a carregar la pàgina.", true);
+    E.xarxa.blocada = blocada;
+    pintaXarxa();
   }
   function arribenCanvis(ops) {
     if (E.seleccio && !troba(E.seleccio)) {           // l'han tret: passa a la que venia després
