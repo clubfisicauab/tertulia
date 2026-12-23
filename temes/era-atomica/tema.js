@@ -12,6 +12,20 @@ window.TEMA = {
     recollides: 'Què volem preguntar als experts?',
   },
 
+  // Els documents que queden de la sessió (motor/documents.js). «entrada» explica el document a qui el rep.
+  // Els retalls van a la capçalera blava, amb mides de paper.
+  documents: {
+    registre: {
+      titol: 'Registre de la conversa',
+      retalls: [{ img: 'img/collage/ma-atom.png', css: 'right:12mm;bottom:-9mm;width:44mm' }],
+    },
+    preguntes: {
+      titol: 'Preguntes per als experts',
+      entrada: "Les van acordar el públic i l'equip en acabar la tertúlia. No hi busquem consens: una pregunta també pot recollir un desacord o una inquietud compartida.",
+      retalls: [{ img: 'img/collage/nuvol-esquerra.png', css: 'right:-8mm;top:-2mm;width:62mm' }],
+    },
+  },
+
   // Sorpresa opcional quan s'acaba el temps (es tria al temporitzador i surt una de cada N vegades).
   // «fitxer» hi posa la funció dibuixa(caixa); «so» és un dels de motor/sons.js; durada en segons.
   sorpresa: {

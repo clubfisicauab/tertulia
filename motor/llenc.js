@@ -184,7 +184,7 @@ window.LLENC = (() => {
   }
 
   // Els fitxers de la sessió que necessita una fitxa, del tipus que sigui.
-  const mitjansDe = (f) => [...new Set([f.media, ...(f.elements || []).map((e) => e.media)].filter(Boolean))];
+  const mitjansDe = (f) => [...new Set([f.media, f.original, ...(f.elements || []).map((e) => e.media)].filter(Boolean))];
 
   return { AMPLE, ALT, LLETRES, COLORS, CAMPS, lletra, color, esLinia, textDe, posaFons, posa, dibuixa, pintaTemps, registraLletres, mitjansDe };
 })();

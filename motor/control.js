@@ -68,10 +68,11 @@
   // El tipus d'una fitxa o, si s'ha passat a lliure, el que tenia: una pregunta continua sent-ho.
   const origen = (f) => (f.abans ? f.abans.tipus : f.tipus);
   const esPregunta = (f) => /^pregunta/.test(origen(f));
-  function textPregunta(f) {
+  function partsPregunta(f) {
     const de = (rol) => (f.tipus === 'lliure' ? (f.elements.find((e) => e.rol === rol) || {}).text : f[rol]);
-    return [de('text'), de('detall')].filter(Boolean).join(' ');
+    return { text: de('text') || '', detall: de('detall') || '' };
   }
+  const textPregunta = (f) => Object.values(partsPregunta(f)).filter(Boolean).join(' ');
   const esCinema = (f) => f.tipus === 'video' && !f.bucle;
   const esBloc = (s) => s.recollida !== undefined;
   const esConclusions = (s) => s && s.fitxes.some((f) => origen(f) === 'recollides' || teCamp(f, 'preguntes'));
@@ -914,6 +915,20 @@
     avis: (...a) => avis(...a),
   });
 
+  // ---------- Els documents finals ----------
+  DOCUMENTS.munta($('#documents'), {
+    sessio: () => E.sessio, esBloc,
+    preguntaDe(s) { const f = s.fitxes.find(esPregunta); return f ? partsPregunta(f) : {}; },
+    preguntes: preguntesPerMostrar, portaPreguntes, data: () => dataLlarga(E.sessio.data),
+    canvi() { programaDesa(); pintaGuio(); posaCamps($('#relator')); refresca(); },
+    posaCamps, nomNet: netejaNom, desaFitxer,
+    srcDe: async (nom) => COMU.url(await mediaPer(nom)),
+    fitxer: async (nom) => { const m = await mediaPer(nom); if (!m) throw new Error('no hi és'); return m.blob || (await fetch(m.url)).blob(); },
+    tancat() { pintaTot(); pintaRelator(); },
+    avis: (...a) => avis(...a),
+  });
+  $('#m-documents').addEventListener('click', () => { tancaMenu(); DOCUMENTS.obre(); });
+
   // ---------- La vista del relator ----------
   RELATOR.munta($('#relator-mobil'), {
     sessio: () => E.sessio, esBloc, esConclusions, actual: () => E.seccioActual,
@@ -1261,7 +1276,7 @@
   $('#b-cerca').addEventListener('click', CERCA.obre);
 
   document.addEventListener('paste', (e) => {
-    if (!E.sessio || document.querySelector('dialog[open]')) return;
+    if (!E.sessio || document.querySelector('dialog[open]') || DOCUMENTS.obert()) return;
     if (EDITOR.obert() ? EDITOR.enganxa(e) : editant(e.target)) return;
     const files = [...(e.clipboardData.files || [])];
     if (files.length) { e.preventDefault(); destiFitxers()(files); return; }
@@ -1301,6 +1316,12 @@
 
   // ---------- Relator i conclusions ----------
   const formaRelator = () => { const s = E.sessio.seccions.find((x) => x.id === E.seccioActual); return s ? `${s.id} ${esConclusions(s)} ${s.nom}` : ''; };
+  function portaPreguntes() {
+    E.sessio.preguntesFinals = recollidesDelsBlocs();
+    E.sessio.passades = recollidesDelsBlocs();         // a la vista del relator, ja surten triades
+    programaDesa();
+    refresca();
+  }
   function pintaRelator() {
     const box = $('#relator');
     if (E.sessio) E.formaRelator = formaRelator();
@@ -1317,14 +1338,9 @@
       box.append(ta);
       box.append(h('button', {
         type: 'button', class: 'boto',
-        onclick: () => {
-          const rec = recollidesDelsBlocs();
-          E.sessio.preguntesFinals = rec;
-          ta.value = rec.join('\n');
-          programaDesa();
-          refresca();
-        },
+        onclick: () => { portaPreguntes(); posaCamps(box); },
       }, 'Porta-hi el que s\'ha recollit als blocs'));
+      box.append(h('button', { type: 'button', class: 'boto', onclick: () => DOCUMENTS.obre() }, 'Fes els documents finals'));
       return;
     }
     if (s && esBloc(s)) {
@@ -1352,6 +1368,7 @@
     }
     L.push('PREGUNTES PER ALS EXPERTS', '');
     preguntesPerMostrar().forEach((q, i) => L.push(`${i + 1}. ${q}`));
+    if (s.aclariment) L.push('', s.aclariment);
     return '﻿' + L.join('\r\n') + '\r\n';
   }
 
@@ -1470,6 +1487,7 @@
     refresca();
     EDITOR.arriba(ops);
     RELATOR.pinta();
+    DOCUMENTS.pinta();
     for (const o of ops) if (o.t === 'posa' && o.node.pissarra) avis(`Foto de la pissarra: ${(troba(o.node.id) || { seccio: {} }).seccio.nom || ''}.`);
     if (ops.some((o) => o.k === 'lletres')) lletresSessio().then(LLENC.registraLletres);
     if (fitxersSessio().some((nom) => E.compartit && E.compartit.media.has(nom) && !E.media.has(nom))) arribenFitxers(fitxersSessio());
@@ -1496,7 +1514,7 @@
       try { E.media.set(nom, await m.baixaCompartida(nom)); algun = true; } catch (e) { /* es tornarà a provar */ }
       if (E.magatzem !== m) return;
     }
-    if (algun) { refresca(); lletresSessio().then(LLENC.registraLletres); EDITOR.arriba([]); }
+    if (algun) { refresca(); lletresSessio().then(LLENC.registraLletres); EDITOR.arriba([]); DOCUMENTS.pinta(); }
   }
   // Qui hi ha, i quina fitxa té oberta cadascú.
   function diguesOnSoc() {
@@ -1718,14 +1736,6 @@
     $('#b-menu').setAttribute('aria-expanded', String(obert));
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('.menu-sessio')) tancaMenu(); });
-  $('#m-registre').addEventListener('click', () => {
-    const b = new Blob([registre()], { type: 'text/plain;charset=utf-8' });
-    const a = h('a', { href: URL.createObjectURL(b), download: `registre-${netejaNom(E.sessio.titol)}.txt` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    tancaMenu();
-  });
   $('#titol-sessio').addEventListener('click', () => { editaSeccio(DADES_SESSIO); $('#editor input').focus(); });
   $('#m-canvia').addEventListener('click', async () => {
     if (E.desaPendent) await desa();
@@ -1827,7 +1837,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (!E.sessio || !$('#inici').hidden) return;
-    if (document.querySelector('dialog[open]') || RELATOR.obert()) return;
+    if (document.querySelector('dialog[open]') || RELATOR.obert() || DOCUMENTS.obert()) return;
     if (EDITOR.obert()) { EDITOR.tecla(e); return; }
     const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
     if (editant(e.target)) {

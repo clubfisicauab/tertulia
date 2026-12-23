@@ -42,3 +42,6 @@
 .detonacio-llamp { position: absolute; inset: 0; background: #fff; animation: detonacio-llamp 1.4s ease-in both; }
 @keyframes detonacio-titol { from { opacity: 0; } }
 @keyframes detonacio-llamp { 0%, 20% { opacity: 1; } 100% { opacity: 0; } }
+
+/* El número de pàgina dels documents finals (motor/documents.css) */
+@page { @bottom-right { font-family: 'Albert Sans', sans-serif; } }
