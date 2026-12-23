@@ -7,8 +7,10 @@
 // s'hi torna a posar el que és nostre i encara no està confirmat.
 'use strict';
 globalThis.Compartit = class {
-  // D: { url, testimoni, sessio, nom, local, acord, enCanvi(ops), enEstat(estat), enGent(gent), enMedia(noms),
-  //      fitxer(nom) -> Blob o null }. Estats: 'connectant', 'dins', 'enviant', 'fora'.
+  // D: { url, testimoni, sessio, nom, clau, local, acord, enCanvi(ops), enEstat(estat), enMedia(noms),
+  //      enGent({ gent, porta, pantalles, sona }), enHola(m), enMoment(m), enOrdre(m), fitxer(nom) -> Blob o null }.
+  // Estats: 'connectant', 'dins', 'enviant', 'fora'. La «clau» és d'aquesta pestanya i sobreviu a una recàrrega;
+  // «client» és nou cada vegada.
   constructor(D) {
     this.D = D;
     this.local = D.local;
@@ -23,49 +25,28 @@ globalThis.Compartit = class {
     this.pujant = false;
     this.fallits = new Set();   // el que el servidor no ha volgut: no s'hi torna fins a la propera connexió
     this.actiu = true;
-    this.presencia = { nom: D.nom, fitxa: null, edita: false };
-    this.canal();
+    this.presencia = { nom: D.nom, clau: D.clau, fitxa: null, edita: false, projecta: false };
+    this.moment = null;         // l'últim estat de la pantalla que falta enviar
+    this.estat('connectant');
+    this.canal = new Canal({
+      adreca: `${this.base}/canvis?client=${this.client}`,
+      capcal: () => ({ ...this.capcal, 'x-nom': encodeURIComponent(this.presencia.nom), 'x-clau': this.presencia.clau }),
+      en: (m) => this.rep(m),
+      enTall: () => this.estat('fora'),
+    });
+  }
+  // Una petició que no es pot perdre pel camí però que, si falla, ja es tornarà a fer.
+  async demana(cami, cos) {
+    const r = await fetch(`${this.base}/${cami}`, { method: 'POST', headers: { ...this.capcal, 'content-type': 'application/json' }, body: JSON.stringify({ client: this.client, ...cos }) });
+    return { ok: r.ok, status: r.status, ...(await r.json().catch(() => ({}))) };
   }
   estat(e) { if (e !== this.ultimEstat) { this.ultimEstat = e; this.D.enEstat(e); } }
   dins() { return this.ultimEstat === 'dins' || this.ultimEstat === 'enviant'; }
   tot() { return this.dins() && !this.vol && !CANVIS.diferencia(this.acord, this.local).length; }
 
-  // ---------- Connexió ----------
-  async canal() {
-    let espera = 500;
-    this.estat('connectant');
-    while (this.actiu) {
-      const tall = this.tall = new AbortController();
-      let vigila;
-      // El servidor diu alguna cosa cada 20 segons. Si calla, la connexió és morta encara que ho sembli.
-      const viva = () => { clearTimeout(vigila); vigila = setTimeout(() => tall.abort(), 45000); };
-      try {
-        viva();
-        const r = await fetch(`${this.base}/canvis?client=${this.client}`, { headers: { ...this.capcal, 'x-nom': encodeURIComponent(this.presencia.nom) }, signal: tall.signal, cache: 'no-store' });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const lector = r.body.getReader();
-        const text = new TextDecoder();
-        let resta = '';
-        for (;;) {
-          const { value, done } = await lector.read();
-          if (done) break;
-          viva();
-          const linies = (resta + text.decode(value, { stream: true })).split('\n');
-          resta = linies.pop();
-          for (const l of linies) if (l) this.rep(JSON.parse(l));
-          espera = 500;
-        }
-      } catch (e) { /* sense connexió: es torna a provar */ }
-      clearTimeout(vigila);
-      if (!this.actiu) return;
-      this.estat('fora');
-      await new Promise((ok) => { this.desperta = ok; setTimeout(ok, espera * (0.7 + Math.random() * 0.6)); });
-      espera = Math.min(espera * 2, 15000);
-    }
-  }
   // Ha tornat la xarxa: no cal esperar el proper intent.
-  torna() { if (this.desperta) this.desperta(); }
-  tanca() { this.actiu = false; clearTimeout(this.pendent); if (this.tall) this.tall.abort(); this.torna(); }
+  torna() { this.canal.torna(); }
+  tanca() { this.actiu = false; clearTimeout(this.pendent); this.canal.tanca(); }
 
   rep(m) {
     if (m.t === 'hola') {
@@ -77,13 +58,14 @@ globalThis.Compartit = class {
       this.fallits.clear();
       this.posaAcord(m.sessio);
       this.estat('dins');
+      this.D.enHola(m);
       this.avisaOnSoc();
       this.D.enMedia(m.media);
       this.envia();
       this.puja();
     } else if (m.t === 'canvis') {
       if (m.rev <= this.rev) return;
-      if (m.rev !== this.rev + 1) { this.tall.abort(); return; }     // se n'ha perdut algun: es torna a demanar tot
+      if (m.rev !== this.rev + 1) { this.canal.talla(); return; }     // se n'ha perdut algun: es torna a demanar tot
       this.rev = m.rev;
       if (this.vol && m.client === this.client && m.lot === this.vol.lot) {
         CANVIS.aplica(this.acord, m.ops);
@@ -94,10 +76,14 @@ globalThis.Compartit = class {
         this.posaAcord(CANVIS.aplica(CANVIS.copia(this.acord), m.ops));
       }
     } else if (m.t === 'gent') {
-      this.D.enGent(m.gent.map((p) => ({ ...p, jo: p.client === this.client })));
+      this.D.enGent({ ...m, gent: m.gent.map((p) => ({ ...p, jo: p.client === this.client })) });
+    } else if (m.t === 'moment') {
+      if (m.de !== this.client) this.D.enMoment(m);
     } else if (m.t === 'media') {
       this.media.add(m.nom);
       this.D.enMedia([m.nom]);
+    } else {
+      this.D.enOrdre(m);        // el que va de pas: demanar la pantalla, ordres del vídeo...
     }
   }
   posaAcord(nou) {
@@ -125,9 +111,9 @@ globalThis.Compartit = class {
     // es torna a entrar, «hola» ja diu si havia arribat.
     for (let espera = 500; this.vol === vol && this.actiu; espera = Math.min(espera * 2, 8000)) {
       try {
-        const r = await fetch(`${this.base}/canvis`, { method: 'POST', headers: { ...this.capcal, 'content-type': 'application/json' }, body: JSON.stringify({ client: this.client, ...vol }) });
+        const r = await this.demana('canvis', vol);
         if (r.ok) return;
-        if (r.status === 400) { this.vol = null; this.D.enError((await r.json().catch(() => ({}))).error || 'canvi rebutjat'); return; }
+        if (r.status === 400) { this.vol = null; this.D.enError(r.error || 'canvi rebutjat'); return; }
       } catch (e) { /* xarxa */ }
       await new Promise((ok) => setTimeout(ok, espera));
     }
@@ -135,7 +121,24 @@ globalThis.Compartit = class {
   avisaOnSoc(canvis = {}) {
     Object.assign(this.presencia, canvis);
     if (!this.dins()) return;
-    fetch(`${this.base}/presencia`, { method: 'POST', headers: { ...this.capcal, 'content-type': 'application/json' }, body: JSON.stringify({ client: this.client, ...this.presencia }) }).catch(() => {});
+    this.demana('presencia', this.presencia).catch(() => {});
+  }
+
+  // ---------- La pantalla ----------
+  // Envia l'estat de la pantalla. Només importa l'últim: si n'arriba un de nou mentre se n'envia un altre, els
+  // d'entremig no cal que surtin. enNegat(porta): la porta algú altre.
+  async posaMoment(moment, { forca = false, enNegat }) {
+    this.moment = { moment, forca };
+    if (this.enviantMoment) return;
+    this.enviantMoment = true;
+    while (this.moment && this.dins()) {
+      const m = this.moment;
+      const r = await this.demana('moment', m).catch(() => null);
+      if (r && r.status === 409) { this.moment = null; enNegat(r); break; }
+      if (r && this.moment === m) this.moment = null;
+      if (!r) await new Promise((ok) => setTimeout(ok, 700));
+    }
+    this.enviantMoment = false;
   }
 
   // ---------- Fitxers ----------

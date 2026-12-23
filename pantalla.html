@@ -15,10 +15,26 @@
 <div id="avis" hidden>
   <p>Aquesta és la finestra de la pantalla. Arrossega-la a la pantalla gran i fes-hi doble clic per
   posar-la a pantalla completa.</p>
-  <p class="avis-so">Fes-hi un clic perquè els vídeos puguin sonar.</p>
+  <p class="avis-so">Fes-hi un clic perquè els vídeos i l'alarma puguin sonar.</p>
+  <p id="avis-baixa"></p>
+</div>
+<div id="codi" class="codi" hidden>
+  <form>
+    <h1>Pantalla</h1>
+    <label for="codi-input">Escriu el codi de la taula de control</label>
+    <div class="codi-fila">
+      <input id="codi-input" type="text" inputmode="numeric" autocomplete="off" maxlength="8">
+      <button type="submit">Connecta</button>
+    </div>
+    <p id="codi-error" role="alert"></p>
+    <p class="codi-ajuda">Qui porta la sessió el troba a la taula, a «Projecta des d'un altre ordinador».</p>
+  </form>
 </div>
 <script src="motor/comu.js"></script>
 <script src="motor/llenc.js"></script>
+<script src="motor/sons.js"></script>
+<script src="motor/canal.js"></script>
+<script src="motor/remot.js"></script>
 <script src="motor/pantalla.js"></script>
 </body>
 </html>

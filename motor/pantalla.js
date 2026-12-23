@@ -21,7 +21,12 @@
   const local = location.protocol === 'file:';
   const DESTI = local ? '*' : location.origin;
   const delMateixLloc = (e) => (local ? e.origin === 'null' || e.origin === 'file://' : e.origin === location.origin);
-  const parla = (msg) => { try { control && control.postMessage(msg, DESTI); } catch (e) { /* taula tancada */ } };
+  // Sense cap taula que l'hagi obert, a la web, és la pantalla d'un altre ordinador (remot.js).
+  let remot = null;
+  const parla = (msg) => {
+    if (remot) { remot.parla(msg); return; }
+    try { control && control.postMessage(msg, DESTI); } catch (e) { /* taula tancada */ }
+  };
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -446,13 +451,15 @@
       parla({ t: 'hola', mini });
       return;
     }
-    if (e.source !== control) return;
+    if (e.source === control) rep(m);
+  });
+  async function rep(m) {
     if (m.t === 'mostra') mostra(m);
     else if (m.t === 'temps') { temps = m.temps; pintaRellotge(); }
     else if (m.t === 'video') ordreVideo(m);
     else if (m.t === 'sorpresa') mostraSorpresa();
     else if (m.t === 'descompon') parla({ t: 'elements', id: m.fitxa.id, ...(await descompon(m)) });
-  });
+  }
 
   // Projector: avís fins que és a pantalla completa, so i cursor
   if (!mini) {
@@ -483,5 +490,6 @@
     document.head.append(s);
   }
 
+  if (!control && !local) remot = REMOT({ rep });
   parla({ t: 'hola', mini });
 })();

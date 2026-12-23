@@ -63,6 +63,7 @@
       <span class="pestanya">En pantalla <button type="button" id="b-actualitza" class="pestanya-boto" title="La fitxa ha canviat i el públic encara veu la d'abans" hidden>Actualitza-la</button> <button type="button" id="b-edita-directe" class="pestanya-boto" hidden>Edita-ho</button></span>
       <div class="monitor"><iframe id="if-dir" src="pantalla.html?mini" tabindex="-1" title="El que veu el públic"></iframe></div>
     </div>
+    <div id="porta" class="porta" hidden></div>
     <div class="panell temporitzador" role="group" aria-label="Temporitzador">
       <div class="temps-fila">
         <button type="button" id="t-digits" class="temps-digits" title="Clica-hi per escriure un altre temps"></button>
@@ -110,6 +111,17 @@
 
 <div id="lliure" class="lliure" hidden></div>
 
+<dialog id="d-pantalla" class="dialeg" aria-labelledby="dp-titol">
+  <h2 id="dp-titol">Projecta des d'un altre ordinador</h2>
+  <p>Obre-hi aquesta adreça:<b id="dp-adreca"></b></p>
+  <p>I escriu-hi aquest codi:<b id="dp-codi" class="dp-codi"></b></p>
+  <p>Val deu minuts i un sol cop. Aquella pantalla només veu el que hi projecteu, no el guió ni les notes.</p>
+  <div class="editor-botons">
+    <button type="button" id="dp-copia" class="boto">Copia l'enllaç amb el codi</button>
+    <button type="button" id="dp-tanca" class="boto">Tanca</button>
+  </div>
+</dialog>
+
 <div id="inici" class="inici">
   <img id="inici-imatge" class="inici-imatge" alt="" hidden>
   <div class="inici-panell">
@@ -153,6 +165,7 @@
 <script src="motor/sons.js"></script>
 <script src="motor/comu.js"></script>
 <script src="motor/canvis.js"></script>
+<script src="motor/canal.js"></script>
 <script src="motor/compartit.js"></script>
 <script src="motor/llenc.js"></script>
 <script src="motor/geometria.js"></script>

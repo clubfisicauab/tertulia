@@ -41,6 +41,12 @@
     compartit: null,               // la connexió amb els altres (compartit.js), si la sessió n'és
     gent: [],
     xarxa: {},                     // { estat, puja }
+    porta: null,                   // qui porta la pantalla: { clau, nom, hiEs }
+    pantalles: [],                 // les d'altres ordinadors
+    sona: null,                    // on ha de sonar l'alarma
+    vista: null,                   // el que hi ha a la pantalla, tal com es comparteix (mira vistaDe)
+    envio: null,                   // canvia cada vegada que s'hi envia una cosa diferent
+    fetSol: false,                 // s'ha tocat la pantalla mentre no hi havia connexió
   };
 
   // ---------- Dades ----------
@@ -125,25 +131,27 @@
     return { clau: `${nom}:${f.size}:${f.lastModified || 0}`, blob: f };
   }
 
-  const lletresSessio = () => Promise.all((E.sessio.lletres || []).map(async (l) => ({ nom: l.nom, media: await mediaPer(l.media) })));
+  const ambLletres = (llista) => Promise.all((llista || []).map(async (l) => ({ nom: l.nom, media: await mediaPer(l.media) })));
+  const lletresSessio = () => ambLletres(E.sessio.lletres);
 
+  // El que s'ha de dibuixar: la fitxa i el que l'envolta, sense els fitxers. Tal com es comparteix amb les
+  // altres taules i amb les pantalles d'altres ordinadors.
   // «versio» és la còpia del que es va enviar: el públic veu aquella fins que es torna a enviar, encara que
   // mentrestant algú l'estigui retocant a l'editor o des d'un altre ordinador.
-  async function missatge(ref, opcions = {}) {
-    const ctx = ctxDe(ref, opcions.reproduir);
+  function vistaDe(ref, reproduir) {
+    const ctx = ctxDe(ref, reproduir);
     const r = ref && ref.id ? troba(ref.id) : null;
-    let fitxa;
-    if (r) {
-      fitxa = copia(ref.versio || r.fitxa);
-      ctx.media = await mediaPer(fitxa.media);
-      ctx.mitjans = {};
-      for (const nom of LLENC.mitjansDe(fitxa)) ctx.mitjans[nom] = await mediaPer(nom);
-      ctx.lletres = await lletresSessio();
-    } else {
-      fitxa = { tipus: ref && ref.especial === 'negre' ? 'negre' : 'portada' };
-    }
-    return { t: 'mostra', fitxa, ctx, transicio: opcions.transicio };
+    if (!r) return { fitxa: { tipus: ref && ref.especial === 'negre' ? 'negre' : 'portada' }, ctx };
+    ctx.lletres = copia(E.sessio.lletres || []);
+    return { fitxa: copia(ref.versio || r.fitxa), ctx };
   }
+  // El missatge per a una pantalla d'aquí, ja amb els fitxers.
+  async function ambFitxers({ fitxa, ctx }, opcions = {}) {
+    const mitjans = {};
+    for (const nom of LLENC.mitjansDe(fitxa)) mitjans[nom] = await mediaPer(nom);
+    return { t: 'mostra', fitxa, ctx: { ...ctx, media: await mediaPer(fitxa.media), mitjans, lletres: await ambLletres(ctx.lletres) }, transicio: opcions.transicio };
+  }
+  const missatge = (ref, opcions = {}) => ambFitxers(vistaDe(ref, opcions.reproduir), opcions);
 
   async function mostraPreparat(opcions) {
     if (!E.sessio) return;
@@ -151,10 +159,26 @@
   }
   async function mostraDirecte(opcions = {}) {
     if (!E.sessio) return;
-    // Si s'ha tret del guió la fitxa que hi ha en pantalla, el públic la continua veient fins que
-    // s'enviï una altra cosa (si no, li sortiria la portada de cop).
-    if (E.directe.id && !troba(E.directe.id)) return;
-    const m = await missatge(E.directe, opcions);
+    if (portoJo()) {
+      // Si s'ha tret del guió la fitxa que hi ha en pantalla, el públic la continua veient fins que
+      // s'enviï una altra cosa (si no, li sortiria la portada de cop).
+      if (E.directe.id && !troba(E.directe.id)) return;
+      const v = vistaDe(E.directe, opcions.reproduir);
+      delete v.fitxa.nota;                                                    // és privada
+      if (v.fitxa.abans) v.fitxa.abans = { tipus: v.fitxa.abans.tipus };
+      if (v.fitxa.tipus !== 'recollides' && !teCamp(v.fitxa, 'preguntes')) delete v.ctx.preguntes;   // només si s'hi veuen
+      const vista = { ...v, envio: E.envio };
+      const canvia = !E.vista || !CANVIS.igual({ ...vista, ctx: { ...vista.ctx, reproduir: 0 } }, { ...E.vista, ctx: { ...E.vista.ctx, reproduir: 0 } });
+      E.vista = vista;
+      if (canvia) comparteixMoment();
+    }
+    if (E.vista) await dibuixaDirecte(opcions);
+  }
+  let tornDirecte = 0;
+  async function dibuixaDirecte(opcions) {
+    const meu = ++tornDirecte;
+    const m = await ambFitxers({ fitxa: E.vista.fitxa, ctx: { ...E.vista.ctx, reproduir: !!opcions.reproduir } }, opcions);
+    if (meu !== tornDirecte) return;                  // mentre es llegien els fitxers, ja n'hi ha una altra
     for (const w of finestresDirecte()) envia(w, m);
   }
   // Després d'editar: torna a dibuixar el preparat i, si és el mateix, el que hi ha en pantalla
@@ -172,8 +196,10 @@
   // La nota no compta: el públic no la veu.
   const esIgualQueLaVersio = (f) => CANVIS.igual({ ...E.directe.versio, nota: 0 }, { ...f, nota: 0 });
   async function enviaFitxa(id) {
+    if (!agafaPantalla()) return false;
     const r = troba(id);
     const mateixa = E.directe.id === id && !esCinema(r.fitxa);
+    if (!mateixa) E.envio = nouId();
     E.directe = { id, versio: copia(r.fitxa) };
     E.abansNegre = null;
     E.videoEstat = null;
@@ -189,12 +215,13 @@
     guardaMoment();
     pintaTot();
     if (canviaDeBloc) pintaRelator();
+    return true;
   }
   // Envia la preparada i en prepara la següent.
   async function enviaPreparat() {
     if (!troba(E.seleccio)) return;
     const enviada = E.seleccio;
-    await enviaFitxa(enviada);
+    if (!(await enviaFitxa(enviada))) return;
     const ids = totes().map((x) => x.fitxa.id);
     const seg = ids[ids.indexOf(enviada) + 1];
     if (seg) { E.seleccio = seg; E.avancat = true; }
@@ -207,7 +234,8 @@
   }
 
   function especial(tipus) {
-    if (!E.sessio) return;
+    if (!E.sessio || !agafaPantalla()) return;
+    E.envio = nouId();
     if (tipus === 'negre' && E.directe.especial === 'negre') {
       E.directe = E.abansNegre || { especial: 'repos' };
       E.abansNegre = null;
@@ -241,14 +269,30 @@
     if (t.enMarxa) {
       t.acabat = false;
       t.sorpresa = PREF.sorpresa && !!TEMA.sorpresa && Math.random() < 1 / Math.max(1, PREF.cada);
-      SONS.programa({ finsA: t.finsA, tictac: PREF.tictac, alarma: t.sorpresa ? TEMA.sorpresa.so : PREF.alarma });
     } else {
       t.sorpresa = false;
-      SONS.atura();
     }
+    t.so = { tictac: PREF.tictac, alarma: PREF.alarma, volum: PREF.volum };
+    programaSons();
+    comparteixMoment();
     enviaTemps();
     pintaTemps();
     guardaMoment();
+  }
+  // L'alarma sona en un sol lloc: on es projecta (ho diu el servidor) o, sense servidor, aquí.
+  // Si es perd la connexió, a qui ja li tocava, o a qui projecta o ha mogut la pantalla mentrestant.
+  const sonoJo = () => !E.compartit || E.sona === E.compartit.client || (!compartint() && (E.projecta || E.fetSol));
+  const alarmaDe = (t) => (t.sorpresa ? TEMA.sorpresa.so : (t.so || PREF).alarma);
+  let programat = '';
+  function programaSons() {
+    const t = E.temps;
+    const clau = JSON.stringify([sonoJo(), t.enMarxa, t.finsA, t.so, t.sorpresa]);
+    if (clau === programat) return;
+    programat = clau;
+    if (t.enMarxa && sonoJo()) {
+      SONS.volum((t.so || PREF).volum / 100);
+      SONS.programa({ finsA: t.finsA, tictac: (t.so || PREF).tictac, alarma: alarmaDe(t) });
+    } else if (!t.acabat) SONS.atura();               // si s'acaba d'acabar, encara sona
   }
   function posaRestant(segons, enMarxa) {
     const t = E.temps;
@@ -267,6 +311,7 @@
     return (r && r.seccio.durada && r.seccio) || null;
   }
   function marxaTemps() {
+    if (!agafaPantalla()) return;
     const t = E.temps;
     if (!t.actiu) { posaTemps(segonsDe(blocActual()), true); return; }
     if (t.enMarxa) posaRestant(Math.max(0, restant()), false);
@@ -274,6 +319,7 @@
     canviTemps();
   }
   function ajustaTemps(segons) {
+    if (!agafaPantalla()) return;
     const t = E.temps;
     if (!t.actiu) { posaTemps(Math.max(60, segonsDe(blocActual()) + segons), false); return; }
     // Sumar un minut quan ja s'havia acabat vol dir «us en dono un més»: es torna a posar en marxa.
@@ -281,13 +327,14 @@
     canviTemps();
   }
   function reiniciaTemps() {
-    if (E.temps.actiu) posaTemps(E.temps.durada, false);
+    if (E.temps.actiu && agafaPantalla()) posaTemps(E.temps.durada, false);
   }
   function vigilaTemps() {
     const t = E.temps;
     if (!t.enMarxa || restant() > 0) return;
-    if (!SONS.haSonat(t.finsA)) SONS.toca(t.sorpresa ? TEMA.sorpresa.so : PREF.alarma);
+    if (sonoJo() && !SONS.haSonat(t.finsA)) SONS.toca(alarmaDe(t));
     Object.assign(t, { restant: 0, enMarxa: false, acabat: true });
+    if (portoJo()) comparteixMoment();
     enviaTemps();
     pintaTemps();
     guardaMoment();
@@ -331,8 +378,8 @@
     if (p.dataset.bloc !== delBloc || !p.children.length) {
       p.dataset.bloc = delBloc;
       p.replaceChildren(...[1, 5, 10, 15, 20, 25].map((m) =>
-        h('button', { type: 'button', class: 'boto petit', 'aria-label': `${m} minuts`, onclick: () => posaTemps(m * 60) }, `${m}`)));
-      if (b) p.append(h('button', { type: 'button', class: 'boto petit', onclick: () => posaTemps(segonsDe(blocActual())) }, delBloc));
+        h('button', { type: 'button', class: 'boto petit', 'aria-label': `${m} minuts`, onclick: () => { if (agafaPantalla()) posaTemps(m * 60); } }, `${m}`)));
+      if (b) p.append(h('button', { type: 'button', class: 'boto petit', onclick: () => { if (agafaPantalla()) posaTemps(segonsDe(blocActual())); } }, delBloc));
     }
   }
   // Escriure el temps a mà: «8» són vuit minuts; «7:30», set i mig; «0:45», quaranta-cinc segons.
@@ -359,6 +406,7 @@
     if (!aplica || i.value.trim() === i.dataset.abans) return;
     const seg = llegeixTemps(i.value);
     if (!seg) { avis('Escriu el temps en minuts (8) o en minuts i segons (7:30).', true); return; }
+    if (!agafaPantalla()) return;
     const t = E.temps;
     const aMig = t.actiu && !t.acabat && (t.enMarxa || t.restant < t.durada);
     if (aMig) { posaRestant(seg, t.enMarxa); canviTemps(); } else posaTemps(seg, false);
@@ -366,8 +414,10 @@
 
   // ---------- Vídeo en pantalla ----------
   function ordreVideo(accio, extra = {}) {
-    const m = { t: 'video', accio, ...extra };
-    for (const w of finestresDirecte()) envia(w, m);
+    if (!agafaPantalla()) return;
+    const ordre = { accio, ...extra };
+    for (const w of finestresDirecte()) envia(w, { t: 'video', ...ordre });
+    if (E.compartit && E.compartit.dins()) E.compartit.demana('video', { ordre }).catch(() => {});
   }
   function videoPlayPausa() {
     const st = E.videoEstat;
@@ -565,7 +615,8 @@
   // El que es canvia al costat d'una fitxa lliure que s'està veient surt de seguida, però només allò: el
   // que s'hagi mogut a l'editor sense enviar, o una nota, no ha d'arribar al públic.
   function alDirecte(f, canvia) {
-    if (E.directe.id !== f.id || !E.directe.versio) return;
+    if (E.directe.id !== f.id || !E.directe.versio || !portoJo()) return;
+    if (E.compartit && !compartint()) E.fetSol = true;
     canvia(E.directe.versio);
     guardaMoment();
   }
@@ -1232,11 +1283,34 @@
     E.gent = [];
     E.xarxa = {};
     E.compartit = m.compartit = new Compartit({
-      ...m.envia, sessio: m.info.id, nom: elMeuNom(), local: E.sessio, acord: m.acord,
+      ...m.envia, sessio: m.info.id, nom: elMeuNom(), clau: CLAU, local: E.sessio, acord: m.acord,
       enAcord() { m.acord = E.compartit.acord; desaAviat(); },
       enCanvi: arribenCanvis,
-      enEstat(e) { E.xarxa.estat = e; pintaXarxa(); if (e === 'fora') miraBloqueig(); },
-      enGent(g) { E.gent = g; pintaGent(); },
+      enEstat(e) { E.xarxa.estat = e; pintaXarxa(); if (e === 'fora') { miraBloqueig(); programaSons(); } pintaPorta(); },
+      enGent({ gent, porta, pantalles, sona }) {
+        const abans = E.porta;
+        Object.assign(E, { gent, porta, sona });
+        if (pantalles.length > E.pantalles.length) { avis("S'ha connectat una pantalla."); $('#d-pantalla').close(); }
+        E.pantalles = pantalles;
+        if (abans && porta && abans.clau !== porta.clau) avis(porta.clau === CLAU ? 'Ara la pantalla la portes tu.' : `Ara la pantalla la porta ${porta.nom}.`);
+        pintaGent();
+        pintaPorta();
+        pintaActualitza();
+        programaSons();
+      },
+      enHola(m) {
+        E.porta = m.porta && { ...m.porta, hiEs: true };
+        // Si mentre no hi havia connexió s'ha portat una pantalla des d'aquí, mana el que s'hi veu ara.
+        if (E.fetSol && (E.projecta || !m.porta || m.porta.clau === CLAU)) { E.porta = jo(); comparteixMoment(true); } else adoptaMoment(m);
+        E.fetSol = false;
+      },
+      enMoment: adoptaMoment,
+      enOrdre(m) {
+        if (m.t === 'video' && m.de !== E.compartit.client) for (const w of finestresDirecte()) envia(w, { t: 'video', ...m.ordre });
+        else if (m.t === 'video-estat') { E.videoRemot = Date.now(); E.videoEstat = m.estat; pintaVideo(); } else if (m.t === 'demana' && m.clau !== CLAU && portoJo()) {
+          avisBotons(`${m.nom} demana la pantalla.`, [['Passa-la', () => torn('passa', m.clau)], ['Ara no']], 30000);
+        }
+      },
       enMedia: arribenFitxers,
       enPujada(nom) { E.xarxa.puja = nom; pintaXarxa(); },
       enError(text) { avis(`Un canvi no s'ha pogut compartir: ${text}.`, true); },
@@ -1308,7 +1382,7 @@
   }
   // Qui hi ha, i quina fitxa té oberta cadascú.
   function diguesOnSoc() {
-    if (E.compartit) E.compartit.avisaOnSoc({ nom: elMeuNom(), fitxa: E.seleccio, edita: EDITOR.obert() || $('#editor').contains(document.activeElement) });
+    if (E.compartit) E.compartit.avisaOnSoc({ nom: elMeuNom(), fitxa: E.seleccio, edita: EDITOR.obert() || $('#editor').contains(document.activeElement), projecta: !!E.projecta });
   }
   $('#editor').addEventListener('focusin', diguesOnSoc);
   $('#editor').addEventListener('focusout', () => setTimeout(diguesOnSoc));
@@ -1340,11 +1414,108 @@
     diguesOnSoc();
   }
 
+  // ---------- Qui porta la pantalla ----------
+  // En una sessió compartida, el que es projecta i el temps són de tots, i els mou una sola persona. Si no la
+  // porta ningú que hi sigui, se la queda qui hi envia alguna cosa. Sense connexió, cadascú porta la d'aquí.
+  // CLAU és d'aquesta pestanya: en recarregar (F5), la pantalla continua sent de qui la portava.
+  const CLAU = (() => {
+    const k = `${CONFIG.id}-clau`;
+    if (!sessionStorage.getItem(k)) sessionStorage.setItem(k, [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join(''));
+    return sessionStorage.getItem(k);
+  })();
+  const jo = () => ({ clau: CLAU, nom: elMeuNom(), hiEs: true });
+  const compartint = () => !!E.compartit && E.compartit.dins();
+  const portoJo = () => !compartint() || (!!E.porta && E.porta.clau === CLAU);
+  const laPortaUnAltre = () => !portoJo() && !!E.porta && E.porta.hiEs;
+  // Abans de tocar res de la pantalla: cert si es pot. Si és lliure, passa a ser d'aquí.
+  function agafaPantalla() {
+    if (laPortaUnAltre()) {
+      avisBotons(`La pantalla la porta ${E.porta.nom}.`, [['Demana-la', demanaPantalla]], 7000);
+      return false;
+    }
+    if (E.compartit && !compartint()) E.fetSol = true;
+    if (!portoJo()) { E.porta = jo(); pintaPorta(); }
+    return true;
+  }
+  const torn = (accio, a) => E.compartit.demana('torn', { accio, a }).catch(() => avis('No hi ha connexió.', true));
+  function demanaPantalla() {
+    torn('demana');
+    E.demanada = E.porta && E.porta.clau;
+    pintaPorta();
+    // Si qui la porta no contesta (s'ha adormit l'ordinador, per exemple), es pot agafar igualment.
+    setTimeout(() => { if (E.demanada && laPortaUnAltre() && E.porta.clau === E.demanada) { E.demanadaFa = true; pintaPorta(); } }, 10000);
+  }
+  function comparteixMoment(forca = false) {
+    if (!compartint() || !portoJo() || !E.vista) return;
+    const { directe, abansNegre, seccioActual, blocTemps, envio, vista, temps } = E;
+    E.compartit.posaMoment({ directe, abansNegre, seccioActual, blocTemps, envio, vista, temps: { ...temps, finsA: temps.finsA + E.compartit.canal.desfas } }, { forca, enNegat: adoptaMoment });
+  }
+  // La pantalla l'ha mogut algú altre: aquesta taula, i la finestra de la pantalla si la té oberta, ho segueixen.
+  function adoptaMoment({ porta, moment }) {
+    E.porta = porta && { ...porta, hiEs: true };
+    pintaPorta();
+    if (!moment) return;
+    const nova = moment.envio !== E.envio;
+    const bloc = E.seccioActual;
+    const { directe, abansNegre, seccioActual, blocTemps, envio, vista } = moment;
+    Object.assign(E, { directe, abansNegre, seccioActual, blocTemps, envio, vista });
+    const t = moment.temps;
+    E.temps = { ...t, finsA: t.finsA - E.compartit.canal.desfas };
+    if (t.enMarxa && restant() <= 0) Object.assign(E.temps, { enMarxa: false, acabat: true, restant: 0 });   // ja fa estona
+    $('#t-visible').checked = t.visible;
+    if (nova) E.videoEstat = null;
+    dibuixaDirecte({ transicio: nova ? undefined : false, reproduir: nova && vista.ctx.reproduir });
+    enviaTemps();
+    programaSons();
+    pintaTemps();
+    guardaMoment();
+    pintaBarra();
+    marcaGuio();
+    pintaVideo();
+    if (bloc !== seccioActual) pintaRelator();
+  }
+  function pintaPorta() {
+    const box = $('#porta');
+    box.hidden = !compartint();
+    for (const b of ['#b-envia', '#r-envia']) $(b).classList.toggle('sense', laPortaUnAltre());
+    if (!laPortaUnAltre()) { E.demanada = null; E.demanadaFa = false; }
+    if (box.hidden) return;
+    const altres = new Map(E.gent.filter((p) => p.clau !== CLAU).map((p) => [p.clau, p.nom]));
+    const ensenya = JSON.stringify([E.porta, [...altres], E.pantalles, E.demanada, E.demanadaFa]);
+    if (box._ensenya === ensenya) return;
+    box._ensenya = ensenya;
+    const boto = (text, onclick) => h('button', { type: 'button', class: 'boto petit', onclick }, text);
+    const passa = () => {
+      const s = h('select', { 'aria-label': 'Passa la pantalla a', onchange: () => torn('passa', s.value) }, [h('option', { value: '' }, 'Passa-la a…'), ...[...altres].map(([v, nom]) => h('option', { value: v }, nom))]);
+      return s;
+    };
+    const qui = laPortaUnAltre()
+      ? [`La pantalla la porta ${E.porta.nom}.`, E.demanadaFa ? boto('Agafa-la igualment', () => torn('agafa')) : E.demanada ? h('span', { class: 'porta-espera' }, 'Demanada…') : boto('Demana-la', demanaPantalla)]
+      : portoJo() ? (altres.size ? ['La pantalla la portes tu.', passa()] : []) : altres.size ? ["La pantalla no la porta ningú: serà de qui hi enviï primer."] : [];
+    box.replaceChildren(
+      ...(qui.length ? [h('p', null, qui)] : []),
+      ...E.pantalles.map((p) => h('p', null, [`Pantalla en un altre ordinador${p.activada ? '' : ', encara sense so: cal fer-hi un clic'}.`, boto('Desconnecta-la', () => E.compartit.demana('treu', { id: p.id }))])),
+      h('p', null, boto("Projecta des d'un altre ordinador", demanaCodi)),
+    );
+  }
+  async function demanaCodi() {
+    // Una pantalla acabada de connectar ha d'ensenyar alguna cosa: si no la porta ningú, qui la connecta.
+    if (!laPortaUnAltre() && agafaPantalla()) comparteixMoment();
+    const r = await E.compartit.demana('codi').catch(() => null);
+    if (!r || !r.codi) { avis("No s'ha pogut demanar el codi. Mira la connexió.", true); return; }
+    const adreca = new URL(location.hostname === 'localhost' ? 'pantalla.html' : 'pantalla', location.href.split(/[?#]/)[0]).href;
+    $('#dp-adreca').textContent = adreca.replace(/^https?:\/\//, '');
+    $('#dp-codi').textContent = `${r.codi.slice(0, 3)} ${r.codi.slice(3)}`;
+    $('#dp-copia').onclick = () => navigator.clipboard.writeText(`${adreca}#${r.codi}`).then(() => avis('Enllaç copiat. Val un sol cop.'), () => avis("No s'ha pogut copiar.", true));
+    $('#d-pantalla').showModal();
+  }
+  $('#dp-tanca').addEventListener('click', () => $('#d-pantalla').close());
+
   // ---------- Barra, avisos, menú ----------
   // La fitxa que es veu ha canviat (a l'editor, o des d'un altre ordinador) i el públic encara veu la d'abans.
   function pintaActualitza() {
     const r = troba(E.directe.id);
-    $('#b-actualitza').hidden = !r || esCinema(r.fitxa) || !E.directe.versio || esIgualQueLaVersio(r.fitxa);
+    $('#b-actualitza').hidden = !portoJo() || !r || esCinema(r.fitxa) || !E.directe.versio || esIgualQueLaVersio(r.fitxa);
   }
   function pintaBarra() {
     $('#b-edita-directe').hidden = !E.directe.id;
@@ -1361,6 +1532,14 @@
     pintaNota();
     pintaVideo();
   }
+  // Un avís amb botons. Qualsevol botó el tanca.
+  function avisBotons(text, botons, ms) {
+    if (E.avisBotons) E.avisBotons.remove();
+    const d = E.avisBotons = h('div', { class: 'avis-c avis-desfer' }, [h('span', null, text),
+      ...botons.map(([nom, fes]) => h('button', { type: 'button', class: 'boto', onclick: () => { d.remove(); if (fes) fes(); } }, nom))]);
+    $('#avisos').append(d);
+    setTimeout(() => d.remove(), ms);
+  }
   function avis(text, error) {
     const d = h('div', { class: 'avis-c' + (error ? ' error' : '') }, text);
     $('#avisos').append(d);
@@ -1371,6 +1550,7 @@
     const b = $('#b-pantalla');
     b.classList.toggle('connectada', ok);
     b.textContent = ok ? 'Pantalla oberta' : 'Obre la pantalla';
+    if (ok !== E.projecta) { E.projecta = ok; diguesOnSoc(); }
   }
   function obrePantalla() {
     if (E.pantalla && !E.pantalla.closed) { E.pantalla.focus(); return; }
@@ -1446,7 +1626,13 @@
   $('#t-reinicia').addEventListener('click', reiniciaTemps);
   $('#t-menys').addEventListener('click', () => ajustaTemps(-60));
   $('#t-mes').addEventListener('click', () => ajustaTemps(60));
-  $('#t-visible').addEventListener('change', (e) => { E.temps.visible = e.target.checked; enviaTemps(); guardaMoment(); });
+  $('#t-visible').addEventListener('change', (e) => {
+    if (!agafaPantalla()) { e.target.checked = E.temps.visible; return; }
+    E.temps.visible = e.target.checked;
+    enviaTemps();
+    comparteixMoment();
+    guardaMoment();
+  });
   $('#t-digits').addEventListener('click', editaTemps);
   $('#t-edita').addEventListener('blur', () => acabaEditarTemps(true));
   $('#t-edita').addEventListener('keydown', (e) => {
@@ -1496,6 +1682,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (!E.sessio || !$('#inici').hidden) return;
+    if (document.querySelector('dialog[open]')) return;
     if (EDITOR.obert()) { EDITOR.tecla(e); return; }
     const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
     if (editant(e.target)) {
@@ -1528,10 +1715,11 @@
       if (!E.sessio) return;
       enviaTemps(w);
       if (w === ifPrep.contentWindow) mostraPreparat();
-      else envia(w, await missatge(E.directe, {}));
+      else if (E.vista) envia(w, await ambFitxers(E.vista));
     } else if (m.t === 'video-estat') {
       const projector = !!(E.pantalla && !E.pantalla.closed);
-      if (!m.mini || (!projector && w === ifDir.contentWindow)) { E.videoEstat = m; pintaVideo(); }
+      const remota = Date.now() - (E.videoRemot || 0) < 3000;         // mana el que es veu a la pantalla de debò
+      if (!m.mini || (!projector && !remota && w === ifDir.contentWindow)) { E.videoEstat = m; pintaVideo(); }
     } else if (m.t === 'elements') {
       const ok = esperen.get(m.id);
       if (ok) { esperen.delete(m.id); ok(m); }

@@ -1,5 +1,6 @@
 /* Estructura de la pantalla. Els colors i les fonts els posa el tema (variables --p-*). */
 * { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
 body {
   font-family: var(--p-font-text, sans-serif);
@@ -168,3 +169,16 @@ body {
 #avis.activat .avis-so { display: none; }
 .mini #avis { display: none; }
 .sense-cursor, .sense-cursor * { cursor: none !important; }
+
+/* Pantalla d'un altre ordinador: el codi per connectar-la */
+#avis-baixa:empty { display: none; }
+.codi { position: fixed; inset: 0; z-index: 20; display: grid; align-items: center; padding: 32px max(32px, 7vw); background: var(--p-fons); color: var(--p-text); overflow: auto; }
+.codi h1 { font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol); font-size: clamp(40px, 7vw, 96px); line-height: 1.04; margin-bottom: 24px; }
+.codi label { display: block; font-size: 24px; font-weight: 700; margin-bottom: 12px; }
+.codi-fila { display: flex; flex-wrap: wrap; gap: 8px; }
+.codi input { width: 7em; padding: 8px 16px; border: 1px solid #000; background: #fff; color: #000; font: 800 40px/1.2 var(--p-font-text, sans-serif); letter-spacing: .08em; }
+.codi button { padding: 8px 24px; border: 0; background: #0D0D0D; color: #fff; font: 700 20px var(--p-font-text, sans-serif); cursor: pointer; }
+.codi :focus-visible { outline: 4px solid #0D0D0D; outline-offset: 3px; }
+#codi-error { margin-top: 16px; width: fit-content; font-size: 18px; font-weight: 700; }
+#codi-error:not(:empty) { padding: 8px 12px; background: #fff; color: #000; }
+.codi-ajuda { margin-top: 16px; max-width: 46ch; font-size: 16px; line-height: 1.4; }
