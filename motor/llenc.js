@@ -66,7 +66,9 @@ window.LLENC = (() => {
       n.classList.toggle('viu-digits', e.camp === 'temps');
       const text = textDe(e, x.ctx);
       if (e.llista && text) {
-        n.append(...text.split('\n').filter((t) => t.trim()).map((t) => h('div', { class: 'e-linia' }, h('span', null, t))));
+        const linies = text.split('\n').filter((t) => t.trim());
+        n.classList.toggle('dues-xifres', e.llista === 'numeros' && linies.length > 9);
+        n.append(...linies.map((t) => h('div', { class: 'e-linia' }, h('span', null, t))));
       } else {
         const [nom, , siBuit] = CAMPS[e.camp] || [];
         n.textContent = text || siBuit || (x.buits && nom && e.camp !== 'temps' ? nom : '');

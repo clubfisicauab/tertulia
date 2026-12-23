@@ -57,7 +57,7 @@
     return r;
   }
   function troba(id) { return id && E.sessio ? totes().find((x) => x.fitxa.id === id) || null : null; }
-  const teFig = (f) => { const o = f.abans || f; return o.tipus === 'imatge' || (o.tipus === 'video' && o.bucle) || teCamp(f, 'fig'); };
+  const teFig = (f) => { if (f.pissarra) return false; const o = f.abans || f; return o.tipus === 'imatge' || (o.tipus === 'video' && o.bucle) || teCamp(f, 'fig'); };
   function figNum(id) {
     let n = 0;
     for (const { fitxa } of totes()) if (teFig(fitxa)) { n++; if (fitxa.id === id) return n; }
@@ -75,7 +75,9 @@
   const esCinema = (f) => f.tipus === 'video' && !f.bucle;
   const esBloc = (s) => s.recollida !== undefined;
   const esConclusions = (s) => s && s.fitxes.some((f) => origen(f) === 'recollides' || teCamp(f, 'preguntes'));
-  const recollidesDelsBlocs = () => E.sessio.seccions.filter(esBloc).map((s) => (s.recollida || '').trim()).filter(Boolean);
+  // El relator apunta les preguntes de cada bloc a «recollida», una per línia.
+  const recollidesDe = (s) => (s.recollida || '').split('\n').map((t) => t.trim()).filter(Boolean);
+  const recollidesDelsBlocs = () => E.sessio.seccions.filter(esBloc).flatMap(recollidesDe);
   function preguntesPerMostrar() {
     const finals = (E.sessio.preguntesFinals || []).map((x) => x.trim()).filter(Boolean);
     return finals.length ? finals : recollidesDelsBlocs();
@@ -449,6 +451,7 @@
   // Dissenys intercanviables per al mateix text: es pot canviar d'un a l'altre sense perdre res.
   const DISSENYS = [['pregunta', 'Pregunta'], ['pregunta-temps', 'Pregunta amb el temps en gran'], ['text', 'Text o cita']];
   function etiqueta(f) {
+    if (f.pissarra) return 'Pissarra';
     const n = figNum(f.id);
     return n ? `fig. ${n}` : NOMS[f.tipus] || f.tipus;
   }
@@ -677,7 +680,7 @@
     if (AMB_FONS.includes(f.tipus) && TEMA.fons) {
       ed.append(camp(f, 'fons', 'Fons', 'select', canvi, TEMA.fons, (TEMA.fonsPerDefecte || {})[f.tipus] || TEMA.fons[0][0]));
     }
-    const esFoto = teFig(f);
+    const esFoto = teFig(f) || f.pissarra;
     if (esFoto || (AMB_FONS.includes(f.tipus) && f.tipus !== 'portada')) {
       ed.append(camp(f, 'senseTitol', "Amaga el nom del bloc de dalt a l'esquerra", 'check', canvi));
     }
@@ -702,7 +705,7 @@
     ed.append(camp(s, 'durada', 'Durada en minuts', 'num', canvi));
     ed.append(camp(s, 'persona', "Qui l'introdueix", 'text', canvi));
     if (esBloc(s)) {
-      ed.append(camp(s, 'recollida', 'Pregunta, inquietud o proposta recollida pel relator', 'area', () => { programaDesa(); if (E.seccioActual === s.id) pintaRelator(); refresca(); }));
+      ed.append(camp(s, 'recollida', 'Preguntes, inquietuds o propostes recollides, una per línia', 'area', () => { programaDesa(); if (E.seccioActual === s.id) pintaRelator(); refresca(); }));
     }
     ed.append(h('div', { class: 'editor-botons' }, [
       h('button', { type: 'button', class: 'boto', onclick: () => mouSeccio(s.id, -1) }, 'Puja el bloc'),
@@ -908,6 +911,41 @@
       selecciona(troba(f.id) ? f.id : E.seleccio);
     },
     avis: (...a) => avis(...a),
+  });
+
+  // ---------- La vista del relator ----------
+  RELATOR.munta($('#relator-mobil'), {
+    sessio: () => E.sessio, esBloc, esConclusions, actual: () => E.seccioActual,
+    preguntaDe: (s) => { const f = s.fitxes.find(esPregunta); return f ? textPregunta(f) : ''; },
+    canvi() { programaDesa(); pintaRelator(); refresca(); },
+    async afegeixFoto(idSeccio, file) {
+      const s = E.sessio.seccions.find((x) => x.id === idSeccio);
+      const media = s && await desaFitxer(file);
+      if (!media) throw new Error("no s'ha pogut desar");
+      s.fitxes.push({ id: nouId(), tipus: 'imatge', media, peu: `Pissarra. ${s.nom}`, pissarra: true });
+      programaDesa();
+      pintaGuio();
+      avis('Foto enviada. Ja surt al guió.');
+    },
+    treu(id) { elimina(id); RELATOR.pinta(true); },
+    srcDe: async (nom) => COMU.url(await mediaPer(nom)),
+    temps: () => ({ queda: restant(), corre: E.temps.enMarxa }),
+    estat: () => (E.compartit ? $('#desat').textContent.split('. ')[0] : ''),
+    surt() { RELATOR.tanca(); posaAdreca(); pintaGuio(); },
+    avis: (...a) => avis(...a),
+  });
+  // L'adreça diu la sessió i la vista: així l'enllaç del relator hi va directe, i recarregar hi torna.
+  function posaAdreca() {
+    if (E.magatzem.tipus === 'web') history.replaceState(null, '', `#${E.magatzem.info.id}${RELATOR.obert() ? '/relator' : ''}`);
+  }
+  function obreRelator() { $('#papers').hidden = true; RELATOR.obre(); posaAdreca(); }
+  $('#p-relator').addEventListener('click', obreRelator);
+  $('#p-taula').addEventListener('click', () => { $('#papers').hidden = true; });
+  $('#m-relator').addEventListener('click', () => { tancaMenu(); obreRelator(); });
+  $('#m-enllac-relator').addEventListener('click', () => {
+    tancaMenu();
+    const u = `${location.href.split('#')[0]}#${E.magatzem.info.id}/relator`;
+    navigator.clipboard.writeText(u).then(() => avis("Enllaç copiat. També li caldrà el codi d'accés."), () => avis("No s'ha pogut copiar.", true));
   });
 
   // Arrossegar fitxes dins del guió
@@ -1228,8 +1266,8 @@
     }
     if (s && esBloc(s)) {
       box.append(h('h2', null, `Recollit: ${s.nom}`));
-      box.append(h('p', null, 'La pregunta, inquietud o proposta que formula el relator en tancar el bloc. Va al registre i a les conclusions.'));
-      const ta = h('textarea', { rows: 3 });
+      box.append(h('p', null, 'Les preguntes, inquietuds o propostes que en surten, una per línia. Van al registre i a les conclusions.'));
+      const ta = h('textarea', { rows: 4 });
       ta._llegeix = () => s.recollida || '';
       ta.value = ta._llegeix();
       ta.addEventListener('input', () => { s.recollida = ta.value; programaDesa(); });
@@ -1247,7 +1285,7 @@
       const p = sec.fitxes.find(esPregunta);
       L.push(sec.nom + (sec.persona ? ` (${sec.persona})` : ''));
       L.push(`Pregunta inicial: ${p ? textPregunta(p) : ''}`);
-      L.push(`Recollit: ${sec.recollida || ''}`, '');
+      L.push('Recollit:', ...recollidesDe(sec).map((t) => `- ${t}`), ...sec.fitxes.filter((f) => f.pissarra).map((f) => `Pissarra: media/${f.media}`), '');
     }
     L.push('PREGUNTES PER ALS EXPERTS', '');
     preguntesPerMostrar().forEach((q, i) => L.push(`${i + 1}. ${q}`));
@@ -1366,6 +1404,8 @@
     pintaTemps();
     refresca();
     EDITOR.arriba(ops);
+    RELATOR.pinta();
+    for (const o of ops) if (o.t === 'posa' && o.node.pissarra) avis(`Foto de la pissarra: ${(troba(o.node.id) || { seccio: {} }).seccio.nom || ''}.`);
     if (ops.some((o) => o.k === 'lletres')) lletresSessio().then(LLENC.registraLletres);
     if (fitxersSessio().some((nom) => E.compartit && E.compartit.media.has(nom) && !E.media.has(nom))) arribenFitxers(fitxersSessio());
   }
@@ -1493,7 +1533,7 @@
     pintaBarra();
     marcaGuio();
     pintaVideo();
-    if (bloc !== E.seccioActual) pintaRelator();
+    if (bloc !== E.seccioActual) { pintaRelator(); RELATOR.pinta(); }
   }
   // Amb unes quantes persones al comandament, si algú envia la que aquí estava preparada es prepara la següent:
   // si no, el proper Enter d'aquesta taula la tornaria a enviar.
@@ -1722,7 +1762,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (!E.sessio || !$('#inici').hidden) return;
-    if (document.querySelector('dialog[open]')) return;
+    if (document.querySelector('dialog[open]') || RELATOR.obert()) return;
     if (EDITOR.obert()) { EDITOR.tecla(e); return; }
     const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
     if (editant(e.target)) {
@@ -1786,18 +1826,18 @@
     vigilaTemps();
     pintaTemps();
     if (EDITOR.obert()) EDITOR.pintaTemps();
+    RELATOR.pintaTemps();
   }, 250);
   setInterval(pintaPantalla, 1000);
 
   // ---------- Obrir una sessió ----------
-  async function obre(m) {
+  // paper: 'relator' per entrar directament a la seva vista.
+  async function obre(m, paper) {
     try {
       let s = await m.llegeixSessio();
       if (!s) { s = TEMA.plantilla(); await m.desaSessio(s); }
       CANVIS.normalitza(s);
       if (E.compartit) { E.compartit.tanca(); E.compartit = null; }
-      // Amb l'adreça de la sessió, recarregar hi torna i l'enllaç es pot passar.
-      if (m.tipus === 'web') history.replaceState(null, '', `#${m.info.id}`);
       E.magatzem = m;
       E.sessio = s;
       E.media.clear();
@@ -1823,6 +1863,9 @@
       mostraDirecte({});
       enviaTemps();
       $('#desat').textContent = { url: 'Només lectura', navegador: 'Es desa en aquest navegador', web: 'Es desa en aquest dispositiu' }[m.tipus] || `Carpeta: ${m.nom}`;
+      $('#m-enllac-relator').hidden = m.tipus !== 'web';
+      if (paper === 'relator') obreRelator();
+      else { posaAdreca(); $('#papers').hidden = !matchMedia('(max-width: 700px)').matches; }
       if (m.envia) comparteix(m);
       if (m.precarrega) {
         m.precarrega(fitxersSessio(), (n, total, errors) => {
@@ -1885,9 +1928,10 @@
     $('#web-nom').value = localStorage.getItem(NOM) || '';
     WEB.servidor = (await BD.get(BD_CONTROL, 'sessions').catch(() => null)) || [];
     pintaSessions();
-    const volguda = decodeURIComponent(location.hash.slice(1));
+    const [volguda, paper] = decodeURIComponent(location.hash.slice(1)).split('/');
+    Object.assign(WEB, { volguda, paper });
     let oberta = false;
-    const enllac = () => { const s = volguda && !oberta && (localStorage.getItem(NOM) || !WEB.envia) && sessionsWeb().find((x) => x.id === volguda); if (s) { oberta = true; obreWeb(s); } };
+    const enllac = () => { const s = volguda && !oberta && (localStorage.getItem(NOM) || !WEB.envia) && sessionsWeb().find((x) => x.id === volguda); if (s) { oberta = true; obreWeb(s, paper); } };
     enllac();
     if (WEB.envia) { await demanaSessions(); enllac(); }
     return true;
@@ -1915,11 +1959,11 @@
     // Per data, i les que encara no en tenen, al final.
     return [...totes_.values()].sort((a, b) => (a.data || '9').localeCompare(b.data || '9') || a.titol.localeCompare(b.titol));
   }
-  const obreWeb = (s) => obre(new MagatzemXifrat(WEB.clau, s, WEB.envia));
+  const obreWeb = (s, paper) => obre(new MagatzemXifrat(WEB.clau, s, WEB.envia), paper);
   function pintaSessions() {
     const nomDe = (s) => [s.etiqueta, s.titol].filter(Boolean).join('. ') || s.id;
     const fila = (s) => h('li', null, [
-      h('button', { type: 'button', class: 'web-obre', onclick: () => obreWeb(s) }, [h('span', { class: 'web-titol' }, nomDe(s)), h('span', { class: 'web-data' }, s.data ? dataLlarga(s.data) : 'Sense data')]),
+      h('button', { type: 'button', class: 'web-obre', onclick: () => obreWeb(s, s.id === WEB.volguda ? WEB.paper : undefined) }, [h('span', { class: 'web-titol' }, nomDe(s)), h('span', { class: 'web-data' }, s.data ? dataLlarga(s.data) : 'Sense data')]),
       WEB.dins && h('span', { class: 'web-accions' }, [
         !s.arxivada && h('button', { type: 'button', class: 'boto petit', 'aria-label': `Duplica ${nomDe(s)}`, onclick: () => obreNova(s.id) }, 'Duplica'),
         h('button', { type: 'button', class: 'boto petit', 'aria-label': `${s.arxivada ? 'Recupera' : 'Arxiva'} ${nomDe(s)}`, onclick: () => arxiva(s, !s.arxivada) }, s.arxivada ? 'Recupera' : 'Arxiva'),

@@ -127,7 +127,9 @@ body {
 }
 .llista-items li { grid-template-columns: 3.2vw 1fr; margin-bottom: 1.5vw; }
 .recollides-items { font-size: 2.5vw; font-weight: 700; line-height: 1.22; }
-.recollides-items li { grid-template-columns: 3.8vw 1fr; margin-bottom: 1.8vw; }
+.recollides-items.dues-columnes { columns: 2; column-gap: 1.8em; }
+.recollides-items li { grid-template-columns: 1.4545em 1fr; margin-bottom: .6818em; }
+.recollides-items.dues-xifres li { grid-template-columns: 2.2em 1fr; }
 .llista-items li::before, .recollides-items li::before {
   content: counter(n); font-family: var(--p-font-titol); color: var(--p-titol);
 }

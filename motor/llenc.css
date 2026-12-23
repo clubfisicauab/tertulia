@@ -12,6 +12,7 @@
 .e-text[data-llista='numeros'], .e-text[data-llista='punts'] { white-space: normal; counter-reset: n; column-gap: 1.8em; }
 .e-linia { counter-increment: n; display: grid; grid-template-columns: 1.4545em 1fr; margin-bottom: .6818em; break-inside: avoid; }
 .e-linia::before { content: counter(n); font-family: var(--p-font-titol); font-weight: 400; font-style: normal; color: var(--p-titol); }
+.dues-xifres .e-linia { grid-template-columns: 2.2em 1fr; }
 [data-llista='punts'] .e-linia { grid-template-columns: 1em 1fr; }
 [data-llista='punts'] .e-linia::before { content: ''; width: .32em; height: .32em; margin-top: .45em; background: var(--p-titol); }
 

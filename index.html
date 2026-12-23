@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="motor/control.css">
 <link rel="stylesheet" href="motor/llenc.css">
 <link rel="stylesheet" href="motor/editor.css">
+<link rel="stylesheet" href="motor/relator.css">
 <script src="config.js"></script>
 </head>
 <body>
@@ -28,6 +29,8 @@
     <div class="menu-sessio">
       <button type="button" id="b-menu" class="boto" aria-expanded="false" aria-controls="menu">Sessió</button>
       <div id="menu" class="menu" hidden>
+        <button type="button" id="m-relator">Vista del relator</button>
+        <button type="button" id="m-enllac-relator">Copia l'enllaç per al relator</button>
         <button type="button" id="m-registre">Descarrega el registre</button>
         <button type="button" id="m-canvia">Canvia de sessió</button>
       </div>
@@ -110,6 +113,12 @@
 </main>
 
 <div id="lliure" class="lliure" hidden></div>
+<div id="relator-mobil" class="relator-mobil" hidden></div>
+<div id="papers" class="papers" hidden>
+  <h2>Què faràs?</h2>
+  <button type="button" id="p-relator"><b>Relator</b> Fotos de la pissarra i preguntes de cada bloc</button>
+  <button type="button" id="p-taula"><b>Taula sencera</b> El guió i la pantalla. Va millor en un ordinador</button>
+</div>
 
 <dialog id="d-pantalla" class="dialeg" aria-labelledby="dp-titol">
   <h2 id="dp-titol">Projecta des d'un altre ordinador</h2>
@@ -191,6 +200,8 @@
 <script src="motor/geometria.js"></script>
 <script src="motor/biblioteca.js"></script>
 <script src="motor/editor.js"></script>
+<script src="motor/pissarra.js"></script>
+<script src="motor/relator.js"></script>
 <script src="motor/control.js"></script>
 </body>
 </html>

@@ -221,7 +221,10 @@
       if (preguntes.length) {
         const ol = el('ol', 'recollides-items');
         for (const q of preguntes) ol.append(el('li', null, q));
-        z.append(marca(ol, { mena: 'text', camp: 'preguntes', llista: 'numeros' }));
+        if (preguntes.length > 6) ol.classList.add('dues-columnes');
+        ol.classList.toggle('dues-xifres', preguntes.length > 9);
+        z.append(marca(ol, { mena: 'text', camp: 'preguntes', llista: 'numeros', columnes: preguntes.length > 6 ? 2 : undefined }));
+        capa._encaixa = () => encaixa(z, ol, preguntes.length > 6 ? 2.1 : 2.5, 1.2);
       } else {
         z.append(marca(el('p', 'buit', 'Aquí apareixeran les preguntes que recollim de cada bloc.'), { mena: 'text', camp: 'preguntes', llista: 'numeros' }));
       }
