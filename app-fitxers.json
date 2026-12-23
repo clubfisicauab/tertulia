@@ -4,6 +4,8 @@
  "config.js",
  "index.html",
  "motor/biblioteca.js",
+ "motor/canvis.js",
+ "motor/compartit.js",
  "motor/comu.js",
  "motor/control.css",
  "motor/control.js",

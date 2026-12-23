@@ -8,7 +8,7 @@ window.EDITOR = (() => {
   const MARGE = 4;          // el marge dels cartells: també és una guia
   const PETIT = 2;          // per sota d'això, des del fons de la sala no es llegeix
   const nouId = () => Math.random().toString(36).slice(2, 9);
-  const copia = (v) => JSON.parse(JSON.stringify(v));
+  const { copia } = CANVIS;
 
   let D = null;             // el que ofereix la taula
   let f = null;             // fitxa oberta; null, si l'editor és tancat
@@ -17,8 +17,11 @@ window.EDITOR = (() => {
   let acte = null;          // el que fa el ratolí: moure, estirar, girar, marc, enquadrar
   let enquadrant = null;    // id de la imatge que es mou dins de la seva caixa
   let mitjans = new Map();  // fitxer de la sessió -> com viatja (mira COMU.url)
-  let passos = [];          // còpies per desfer
-  let pas = 0;
+  // Per desfer: cada pas és la llista de canvis per anar enrere i per tornar endavant, i no una còpia de la
+  // fitxa. Així desfer només toca el que s'ha fet aquí, encara que algú altre hi estigui treballant.
+  let passos = [];
+  let pas = 0;              // quants n'hi ha de fets
+  let darrera = null;       // la fitxa tal com era a l'últim pas
   let clauPas = null;       // els canvis seguits d'una mateixa cosa fan un sol pas
   let biblio = null;
   let arrel, llenc, capa, taulell, panell, llistaBib, estat, tempsMini;
@@ -44,7 +47,7 @@ window.EDITOR = (() => {
   function pinta() {
     LLENC.posaFons(arrel.querySelector('.ll-full'), f.fons);
     LLENC.dibuixa(llenc, f.elements, {
-      ctx: D.ctx(f), media: (nom) => COMU.url(mitjans.get(nom)), peca: (p) => CONFIG.ruta + p, buits: true,
+      ctx: D.ctx(f), media: (nom) => COMU.url(mitjans.get(nom)), peca: (p) => CONFIG.ruta + p, buits: true, quiet: escrivint,
     });
     for (const e of f.elements) node(e.id).classList.toggle('fix', !!e.fix);
     LLENC.pintaTemps(llenc, D.temps());
@@ -83,31 +86,63 @@ window.EDITOR = (() => {
 
   // ---------- Passos per desfer ----------
   // «fons» hi és sempre: si no, desfer el primer canvi de fons no el trauria.
-  const foto = () => JSON.stringify({ fons: f.fons || '', elements: f.elements });
+  const foto = () => copia({ id: f.id, fons: f.fons || '', elements: f.elements });
+  const aplica = (fitxa, ops) => CANVIS.aplica({ seccions: [{ id: '-', fitxes: [fitxa] }] }, ops);
   // Després de cada canvi. «clau» diu de què és: escriure deu lletres seguides és un sol pas.
   function fet(clau = null) {
     const ara = foto();
-    if (ara === passos[pas]) return;
-    if (clau && clau === clauPas && pas === passos.length - 1 && pas > 0) passos[pas] = ara;
-    else { passos = [...passos.slice(0, pas + 1), ara].slice(-200); pas = passos.length - 1; }
+    const endavant = CANVIS.diferenciaFitxa(darrera, ara);
+    if (!endavant.length) return;
+    const enrere = CANVIS.diferenciaFitxa(ara, darrera);
+    darrera = ara;
+    if (clau && clau === clauPas && pas === passos.length && pas > 0) {
+      const p = passos[pas - 1];
+      const mateix = p.endavant.length === endavant.length && endavant.every((o, i) => o.t === 'camp' && p.endavant[i].k === o.k && CANVIS.igual(p.endavant[i].on, o.on));
+      p.endavant = mateix ? endavant : [...p.endavant, ...endavant];
+      if (!mateix) p.enrere = [...enrere, ...p.enrere];
+    } else {
+      passos = [...passos.slice(0, pas), { endavant, enrere }].slice(-200);
+      pas = passos.length;
+    }
     clauPas = clau;
     pintaCap();
     D.canvi(f);
   }
-  function vesAlPas(n) {
+  function fesPas(d) {
     if (escrivint) deixaEscriure();
-    if (n < 0 || n >= passos.length) return;
-    pas = n;
+    const p = passos[d < 0 ? pas - 1 : pas];
+    if (!p) return;
+    pas += d;
     clauPas = null;
-    Object.assign(f, JSON.parse(passos[pas]));
+    aplica(f, d < 0 ? p.enrere : p.endavant);
+    darrera = foto();
     sel = sel.filter((id) => element(id));
     pinta();
     pintaPanell();
     pintaCap();
     D.canvi(f);
   }
-  const desfes = () => vesAlPas(pas - 1);
-  const refes = () => vesAlPas(pas + 1);
+  const desfes = () => fesPas(-1);
+  const refes = () => fesPas(1);
+  // Algú altre ha canviat la sessió (els canvis ja hi són). També es fan a «darrera»: si no, el proper pas
+  // d'aquí els agafaria com a nostres, i desfer-lo els trauria.
+  async function arriba(ops) {
+    if (!f) return;
+    if (!D.existeix(f)) { surt(); D.avis("Algú ha tret la fitxa que estaves editant, o l'ha tornat a l'automàtica.", true); return; }
+    aplica(darrera, ops);
+    if (escrivint && !element(escrivint)) escrivint = null;
+    if (acte && [acte.e, ...(acte.meus || [])].some((e) => e && !f.elements.includes(e))) acte = null;
+    sel = sel.filter((id) => element(id));
+    await carregaMitjans();
+    if (!f) return;
+    pinta();
+    // El panell només si ha canviat aquesta fitxa: refer-lo sota el ratolí faria perdre el clic.
+    if (ops.some((o) => o.on.f === f.id) && !panell.contains(document.activeElement)) pintaPanell();
+    pintaCap();
+  }
+  async function carregaMitjans() {
+    for (const nom of LLENC.mitjansDe(f)) if (!mitjans.get(nom)) mitjans.set(nom, await D.mitja(nom));
+  }
 
   function tria(ids) {
     if (escrivint) deixaEscriure();
@@ -655,7 +690,7 @@ window.EDITOR = (() => {
   // ---------- Barra de dalt i biblioteca ----------
   function pintaCap() {
     arrel.querySelector('.ll-desfes').disabled = pas === 0;
-    arrel.querySelector('.ll-refes').disabled = pas >= passos.length - 1;
+    arrel.querySelector('.ll-refes').disabled = pas >= passos.length;
     pintaEstat();
   }
   function pintaEstat() {
@@ -790,8 +825,8 @@ window.EDITOR = (() => {
     for (const nom of LLENC.mitjansDe(fitxa)) mitjans.set(nom, await D.mitja(nom));
     f = fitxa;
     f.elements = f.elements || [];
-    [sel, escrivint, acte, pas, clauPas] = [[], null, null, 0, null];
-    passos = [foto()];
+    [sel, escrivint, acte, pas, clauPas, passos] = [[], null, null, 0, null, []];
+    darrera = foto();
     enquadra(null);
     arrel.hidden = false;
     if (!biblio) { biblio = BIBLIOTECA.delTema(); pintaBiblioteca(biblio); pintaOrigens('tema'); }
@@ -799,16 +834,20 @@ window.EDITOR = (() => {
     pintaPanell();
     pintaCap();
     pintaTemps();
+    D.haObert();
   }
   function tanca() {
     if (!f) return;
     if (escrivint) deixaEscriure();
+    surt();
+  }
+  function surt() {
     const fitxa = f;
-    f = null;
+    [f, escrivint, acte] = [null, null, null];
     arrel.hidden = true;
     LLENC.dibuixa(llenc, [], {});                      // atura els vídeos
     D.tanca(fitxa);
   }
 
-  return { munta, obre, tanca, tecla, enganxa, afegeixFitxers, punt, pintaTemps, obert: () => !!f, fitxa: () => f };
+  return { munta, obre, tanca, tecla, enganxa, afegeixFitxers, punt, pintaTemps, arriba, obert: () => !!f, fitxa: () => f };
 })();

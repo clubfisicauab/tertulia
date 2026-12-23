@@ -51,6 +51,20 @@ kbd {
 #b-pantalla.connectada { border-color: var(--preparat); background: var(--preparat); color: var(--tinta); }
 .desat { color: var(--gris); font-size: 12px; min-width: 70px; text-align: right; }
 .hora { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; margin-left: 6px; }
+.desat.fora { color: var(--viu); font-weight: 700; }
+/* Qui hi ha: cadascú amb un color que no és ni el de preparat ni el d'en pantalla */
+.gent { display: flex; gap: 4px; }
+.persona {
+  --c: var(--gris); max-width: 110px; padding: 1px 8px; border: 1px solid var(--c); background: var(--c); color: var(--paper);
+  font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.persona.c0 { --c: #5B3E96; } .persona.c1 { --c: #1C6B3F; } .persona.c2 { --c: #96480B; }
+.persona.c3 { --c: #2A4C8C; } .persona.c4 { --c: #7A2B62; } .persona.c5 { --c: #4B5320; }
+.persona.jo, .persona.mira { background: var(--paper); color: var(--c); }
+.persona.jo { cursor: pointer; }
+.g-gent { grid-column: 2; justify-self: start; }
+.web-qui { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; font-weight: 600; }
+.web-qui input { max-width: 280px; padding: 8px 12px; background: var(--paper); border: 1px solid var(--tinta); font-size: 16px; }
 .menu-sessio { position: relative; }
 .menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 35; min-width: 230px;

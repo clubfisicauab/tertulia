@@ -23,8 +23,8 @@
     <button type="button" id="b-negre" class="boto" aria-keyshortcuts="B">Negre <kbd>B</kbd></button>
   </div>
   <div class="barra-dreta">
-    <span id="desat" class="desat"></span>
-    <button type="button" id="b-envia-canvis" class="boto" hidden>Envia els meus canvis</button>
+    <span id="gent" class="gent" hidden></span>
+    <span id="desat" class="desat" role="status"></span>
     <div class="menu-sessio">
       <button type="button" id="b-menu" class="boto" aria-expanded="false" aria-controls="menu">Sessió</button>
       <div id="menu" class="menu" hidden>
@@ -60,7 +60,7 @@
 
   <section class="columna" aria-label="En pantalla">
     <div class="marc marc-directe">
-      <span class="pestanya">En pantalla <button type="button" id="b-edita-directe" class="pestanya-boto" hidden>Edita-ho</button></span>
+      <span class="pestanya">En pantalla <button type="button" id="b-actualitza" class="pestanya-boto" title="La fitxa ha canviat i el públic encara veu la d'abans" hidden>Actualitza-la</button> <button type="button" id="b-edita-directe" class="pestanya-boto" hidden>Edita-ho</button></span>
       <div class="monitor"><iframe id="if-dir" src="pantalla.html?mini" tabindex="-1" title="El que veu el públic"></iframe></div>
     </div>
     <div class="panell temporitzador" role="group" aria-label="Temporitzador">
@@ -136,6 +136,8 @@
         <p id="web-error" class="inici-avis" role="alert"></p>
       </form>
       <div id="web-llista" hidden>
+        <label id="web-qui" class="web-qui" hidden>El teu nom, perquè els altres vegin què edites
+          <input id="web-nom" type="text" autocomplete="given-name" maxlength="40"></label>
         <ul id="web-sessions" class="web-sessions"></ul>
         <button type="button" id="web-surt" class="boto">Surt i oblida el codi en aquest dispositiu</button>
       </div>
@@ -150,6 +152,8 @@
 <script src="motor/magatzem.js"></script>
 <script src="motor/sons.js"></script>
 <script src="motor/comu.js"></script>
+<script src="motor/canvis.js"></script>
+<script src="motor/compartit.js"></script>
 <script src="motor/llenc.js"></script>
 <script src="motor/geometria.js"></script>
 <script src="motor/biblioteca.js"></script>

@@ -37,6 +37,10 @@
     esperaHola: false,
     videoEstat: null,
     desaPendent: null,
+    ordre: [],                     // ids de les fitxes, tal com es van pintar
+    compartit: null,               // la connexió amb els altres (compartit.js), si la sessió n'és
+    gent: [],
+    xarxa: {},                     // { estat, puja }
   };
 
   // ---------- Dades ----------
@@ -53,14 +57,15 @@
     return null;
   }
   const teCamp = (f, camp) => (f.elements || []).some((e) => e.camp === camp);
-  const copia = (v) => JSON.parse(JSON.stringify(v));
+  const { copia } = CANVIS;
   // El tipus d'una fitxa o, si s'ha passat a lliure, el que tenia: una pregunta continua sent-ho.
   const origen = (f) => (f.abans ? f.abans.tipus : f.tipus);
   const esPregunta = (f) => /^pregunta/.test(origen(f));
   function textPregunta(f) {
-    const de = (rol) => (f.elements ? (f.elements.find((e) => e.rol === rol) || {}).text : f[rol]);
+    const de = (rol) => (f.tipus === 'lliure' ? (f.elements.find((e) => e.rol === rol) || {}).text : f[rol]);
     return [de('text'), de('detall')].filter(Boolean).join(' ');
   }
+  const esCinema = (f) => f.tipus === 'video' && !f.bucle;
   const esBloc = (s) => s.recollida !== undefined;
   const esConclusions = (s) => s && s.fitxes.some((f) => origen(f) === 'recollides' || teCamp(f, 'preguntes'));
   const recollidesDelsBlocs = () => E.sessio.seccions.filter(esBloc).map((s) => (s.recollida || '').trim()).filter(Boolean);
@@ -68,15 +73,10 @@
     const finals = (E.sessio.preguntesFinals || []).map((x) => x.trim()).filter(Boolean);
     return finals.length ? finals : recollidesDelsBlocs();
   }
-  function normalitza(s) {
-    s.seccions = s.seccions || [];
-    s.preguntesFinals = s.preguntesFinals || [];
-    for (const sec of s.seccions) {
-      sec.id = sec.id || nouId();
-      sec.fitxes = sec.fitxes || [];
-      for (const f of sec.fitxes) f.id = f.id || nouId();
-    }
-  }
+  // Tots els fitxers que fa servir la sessió.
+  const fitxersSessio = () => [...new Set([
+    ...totes().flatMap(({ fitxa: f }) => [...LLENC.mitjansDe(f), f.abans && f.abans.media]), ...(E.sessio.lletres || []).map((l) => l.media),
+  ])].filter((nom) => nom && !/^(https?:|data:)/.test(nom));
 
   // ---------- Missatges a les pantalles ----------
   // Només amb finestres del mateix lloc: si no, una web de fora que obrís la taula podria fer-se
@@ -117,7 +117,8 @@
         f = await E.magatzem.llegeixMedia(nom);
         E.media.set(nom, f);
       } catch (e) {
-        avis(`No trobo el fitxer media/${nom}.`, true);
+        // En una sessió compartida pot ser que algú encara l'estigui pujant: quan hi sigui, ja sortirà.
+        if (!E.compartit) avis(`No trobo el fitxer media/${nom}.`, true);
         return null;
       }
     }
@@ -126,8 +127,8 @@
 
   const lletresSessio = () => Promise.all((E.sessio.lletres || []).map(async (l) => ({ nom: l.nom, media: await mediaPer(l.media) })));
 
-  // «versio», si hi és, és la còpia del que es va enviar: d'una fitxa lliure, el públic en veu aquella
-  // fins que es torna a enviar, encara que mentrestant s'estigui retocant a l'editor.
+  // «versio» és la còpia del que es va enviar: el públic veu aquella fins que es torna a enviar, encara que
+  // mentrestant algú l'estigui retocant a l'editor o des d'un altre ordinador.
   async function missatge(ref, opcions = {}) {
     const ctx = ctxDe(ref, opcions.reproduir);
     const r = ref && ref.id ? troba(ref.id) : null;
@@ -144,9 +145,9 @@
     return { t: 'mostra', fitxa, ctx, transicio: opcions.transicio };
   }
 
-  async function mostraPreparat() {
+  async function mostraPreparat(opcions) {
     if (!E.sessio) return;
-    envia(ifPrep.contentWindow, await missatge(E.seleccio ? { id: E.seleccio } : null));
+    envia(ifPrep.contentWindow, await missatge(E.seleccio ? { id: E.seleccio } : null, opcions));
   }
   async function mostraDirecte(opcions = {}) {
     if (!E.sessio) return;
@@ -161,18 +162,19 @@
   function refresca() {
     clearTimeout(E.tRefresca);
     E.tRefresca = setTimeout(() => {
-      mostraPreparat();
+      mostraPreparat({ transicio: false });             // si es veu igual, no es torna a dibuixar
       const r = troba(E.directe.id);
-      if (!(r && r.fitxa.tipus === 'video' && !r.fitxa.bucle)) mostraDirecte({ transicio: false });
+      if (!(r && esCinema(r.fitxa))) mostraDirecte({ transicio: false });
     }, 150);
   }
 
   // ---------- Enviar a la pantalla ----------
-  const directeDe = (f) => ({ id: f.id, ...(f.tipus === 'lliure' ? { versio: copia(f) } : {}) });
+  // La nota no compta: el públic no la veu.
+  const esIgualQueLaVersio = (f) => CANVIS.igual({ ...E.directe.versio, nota: 0 }, { ...f, nota: 0 });
   async function enviaFitxa(id) {
     const r = troba(id);
-    const mateixa = r.fitxa.tipus === 'lliure' && E.directe.id === id;
-    E.directe = directeDe(r.fitxa);
+    const mateixa = E.directe.id === id && !esCinema(r.fitxa);
+    E.directe = { id, versio: copia(r.fitxa) };
     E.abansNegre = null;
     E.videoEstat = null;
     const canviaDeBloc = E.seccioActual !== r.seccio.id;
@@ -413,54 +415,75 @@
       default: return '';
     }
   }
-  function pintaGuio() {
-    const g = $('#guio');
-    const scroll = g.scrollTop;
-    g.replaceChildren();
-    for (const s of E.sessio.seccions) {
-      const sec = h('section', { class: 'g-seccio', 'data-id': s.id });
-      sec.append(h('button', { type: 'button', class: 'g-cap', 'data-id': s.id, title: 'Edita el bloc', onclick: () => editaSeccio(s.id) }, [
-        h('span', { class: 'g-nom' }, s.nom || 'Sense nom'),
-        s.durada ? h('span', { class: 'g-durada' }, `${s.durada} min`) : null,
-        s.persona ? h('span', { class: 'g-persona' }, s.persona) : null,
-      ]));
-      for (const f of s.fitxes) {
-        const text = resum(f);
-        sec.append(h('button', {
-          type: 'button', class: 'g-fitxa', 'data-id': f.id, draggable: 'true',
-          onclick: () => selecciona(f.id, false),
-          ondblclick: () => { selecciona(f.id, false); enviaPreparat(); },
-        }, [
-          h('span', { class: 'g-tipus' }, etiqueta(f)),
-          h('span', { class: 'g-text' + (text ? '' : ' buit') }, [
-            text || 'Per omplir',
-            E.nous.has(f.id) ? h('span', { class: 'g-nou' }, 'nou') : null,
-          ]),
-        ]));
-      }
-      const tria = h('select', {
-        class: 'mini-boto', 'aria-label': `Afegeix una fitxa a ${s.nom}`,
-        onchange: (e) => {
-          const nova = NOVES.find((x) => x[0] === e.target.value);
-          const disseny = (TEMA.dissenys || []).find((x) => x.nom === e.target.value);
-          e.target.value = '';
-          if (nova) afegeix(s, { tipus: nova[0], ...copia(nova[2]) });
-          else novaLliure(s, disseny);
-        },
-      }, [
-        h('option', { value: '' }, '+ Afegeix…'),
-        ...NOVES.map(([v, nom]) => h('option', { value: v }, nom)),
-        h('optgroup', { label: 'Lliures (es munten a mà)' }, [h('option', { value: 'blanc' }, 'En blanc'), ...(TEMA.dissenys || []).map((d) => h('option', { value: d.nom }, d.nom))]),
-      ]);
-      sec.append(h('div', { class: 'g-afegeix' }, [
-        tria,
-        h('button', { type: 'button', class: 'mini-boto', onclick: () => triaFitxers(s) }, '+ Imatge o vídeo'),
-      ]));
-      g.append(sec);
+  // Deixa a «pare» aquests fills i en aquest ordre, tocant només el que calgui.
+  function posaFills(pare, fills) {
+    fills.forEach((n, i) => { if (pare.children[i] !== n) pare.insertBefore(n, pare.children[i] || null); });
+    while (pare.children.length > fills.length) pare.lastElementChild.remove();
+  }
+  // Un node del guió que només es torna a fer si canvia el que ensenya. Mentre algú altre escriu, el guió es
+  // pinta unes quantes vegades per segon: si es refés tot, es perdrien clics i es tancarien els desplegables.
+  const nodesGuio = new Map();
+  function node(clau, ensenya, de, fes) {
+    const ara = JSON.stringify(ensenya);
+    let n = nodesGuio.get(clau);
+    if (!n || n._ensenya !== ara || n._de !== de) {
+      n = Object.assign(fes(), { _ensenya: ara, _de: de });
+      nodesGuio.set(clau, n);
     }
-    g.append(h('button', { type: 'button', class: 'boto g-nou-bloc', onclick: nouBloc }, '+ Bloc'));
-    g.scrollTop = scroll;
+    return n;
+  }
+  function pintaGuio() {
+    E.ordre = totes().map((x) => x.fitxa.id);
+    const g = $('#guio');
+    const seccions = E.sessio.seccions.map((s) => {
+      const sec = node(`s ${s.id}`, 0, s, () => h('section', { class: 'g-seccio', 'data-id': s.id }));
+      posaFills(sec, [
+        node(`c ${s.id}`, [s.nom, s.durada, s.persona], s, () => h('button', { type: 'button', class: 'g-cap', 'data-id': s.id, title: 'Edita el bloc', onclick: () => editaSeccio(s.id) }, [
+          h('span', { class: 'g-nom' }, s.nom || 'Sense nom'),
+          s.durada ? h('span', { class: 'g-durada' }, `${s.durada} min`) : null,
+          s.persona ? h('span', { class: 'g-persona' }, s.persona) : null,
+        ])),
+        ...s.fitxes.map(nodeFitxa),
+        node(`a ${s.id}`, s.nom, s, () => nodeAfegeix(s)),
+      ]);
+      return sec;
+    });
+    posaFills(g, [...seccions, node('nou bloc', 0, null, () => h('button', { type: 'button', class: 'boto g-nou-bloc', onclick: nouBloc }, '+ Bloc'))]);
     marcaGuio();
+  }
+  function nodeFitxa(f) {
+    const text = resum(f);
+    return node(`f ${f.id}`, [etiqueta(f), text, E.nous.has(f.id)], f, () => h('button', {
+      type: 'button', class: 'g-fitxa', 'data-id': f.id, draggable: 'true',
+      onclick: () => selecciona(f.id, false),
+      ondblclick: () => { selecciona(f.id, false); enviaPreparat(); },
+    }, [
+      h('span', { class: 'g-tipus' }, etiqueta(f)),
+      h('span', { class: 'g-text' + (text ? '' : ' buit') }, [
+        text || 'Per omplir',
+        E.nous.has(f.id) ? h('span', { class: 'g-nou' }, 'nou') : null,
+      ]),
+    ]));
+  }
+  function nodeAfegeix(s) {
+    const tria = h('select', {
+      class: 'mini-boto', 'aria-label': `Afegeix una fitxa a ${s.nom}`,
+      onchange: (e) => {
+        const nova = NOVES.find((x) => x[0] === e.target.value);
+        const disseny = (TEMA.dissenys || []).find((x) => x.nom === e.target.value);
+        e.target.value = '';
+        if (nova) afegeix(s, { tipus: nova[0], ...copia(nova[2]) });
+        else novaLliure(s, disseny);
+      },
+    }, [
+      h('option', { value: '' }, '+ Afegeix…'),
+      ...NOVES.map(([v, nom]) => h('option', { value: v }, nom)),
+      h('optgroup', { label: 'Lliures (es munten a mà)' }, [h('option', { value: 'blanc' }, 'En blanc'), ...(TEMA.dissenys || []).map((d) => h('option', { value: d.nom }, d.nom))]),
+    ]);
+    return h('div', { class: 'g-afegeix' }, [
+      tria,
+      h('button', { type: 'button', class: 'mini-boto', onclick: () => triaFitxers(s) }, '+ Imatge o vídeo'),
+    ]);
   }
   function marcaGuio() {
     for (const b of document.querySelectorAll('.g-fitxa')) {
@@ -468,12 +491,15 @@
       b.classList.toggle('directe', b.dataset.id === E.directe.id);
     }
     for (const b of document.querySelectorAll('.g-cap')) b.classList.toggle('sel', b.dataset.id === E.edicio);
+    pintaActualitza();
+    pintaGent();
   }
   function selecciona(id, desplaca = true) {
     E.seleccio = id;
     E.avancat = false;
     E.edicio = null;
     guardaMoment();
+    diguesOnSoc();
     marcaGuio();
     pintaEditor();
     pintaNota();
@@ -517,21 +543,19 @@
     if (tipus === 'select') {
       const s = h('select', { onchange: (e) => { obj[clau] = e.target.value; onCanvi(); } },
         opcions.map(([v, nom]) => h('option', { value: v }, nom)));
-      s.value = obj[clau] == null ? (defecte != null ? defecte : opcions[0][0]) : obj[clau];
+      s._llegeix = () => String(obj[clau] == null ? (defecte != null ? defecte : opcions[0][0]) : obj[clau]);
+      s.value = s._llegeix();
       return h('label', { class: 'camp' }, [h('span', null, etiq), s]);
     }
     if (tipus === 'check') {
-      return h('label', { class: 'check' }, [
-        h('input', { type: 'checkbox', checked: !!obj[clau], onchange: (e) => { obj[clau] = e.target.checked; onCanvi(); } }),
-        etiq,
-      ]);
+      const casella = h('input', { type: 'checkbox', checked: !!obj[clau], onchange: (e) => { obj[clau] = e.target.checked; onCanvi(); } });
+      casella._llegeix = () => !!obj[clau];
+      return h('label', { class: 'check' }, [casella, etiq]);
     }
-    let input;
-    if (tipus === 'area' || tipus === 'linies') {
-      input = h('textarea', { rows: tipus === 'linies' ? 7 : 3, value: tipus === 'linies' ? (obj[clau] || []).join('\n') : obj[clau] || '' });
-    } else {
-      input = h('input', { type: tipus === 'num' ? 'number' : tipus, min: tipus === 'num' ? 0 : null, value: obj[clau] == null ? '' : obj[clau] });
-    }
+    const llegeix = () => (tipus === 'linies' ? (obj[clau] || []).join('\n') : obj[clau] == null ? '' : String(obj[clau]));
+    const input = tipus === 'area' || tipus === 'linies' ? h('textarea', { rows: tipus === 'linies' ? 7 : 3, value: llegeix() })
+      : h('input', { type: tipus === 'num' ? 'number' : tipus, min: tipus === 'num' ? 0 : null, value: llegeix() });
+    input._llegeix = llegeix;
     input.addEventListener('input', () => {
       obj[clau] = tipus === 'linies' ? input.value.split('\n') : tipus === 'num' ? Number(input.value) || 0 : input.value;
       onCanvi();
@@ -546,6 +570,7 @@
     guardaMoment();
   }
   function canviFitxa(f) {
+    if (f.tipus !== 'lliure') alDirecte(f, (v) => posaContingut(v, f));
     programaDesa();
     pintaGuio();
     pintaNota();
@@ -557,8 +582,15 @@
     pintaGuio();
     refresca();
   }
+  // Quins camps ensenya l'editor: si no canvia, n'hi ha prou de posar-hi els valors nous.
+  function formaEditor() {
+    if (E.edicio) return `bloc ${E.edicio}`;
+    const r = troba(E.seleccio);
+    return r ? JSON.stringify([r.fitxa.id, r.fitxa.tipus, !!r.fitxa.bucle, !!r.fitxa.abans, teTemps(r.fitxa), textsDe(r.fitxa).map((e) => e.id)]) : '';
+  }
   function pintaEditor() {
     const ed = $('#editor');
+    E.forma = formaEditor();
     ed.replaceChildren();
     $('#b-envia').disabled = !E.seleccio;
     if (E.edicio) { editorSeccio(ed); return; }
@@ -737,9 +769,12 @@
   }
   // ---------- Fitxes lliures ----------
   // El contingut canvia dins del mateix objecte: els passos per desfer el tenen agafat.
-  function substitueix(f, nova) {
+  function posaContingut(f, nova) {
     for (const k of Object.keys(f)) delete f[k];
-    Object.assign(f, nova);
+    Object.assign(f, copia(nova));
+  }
+  function substitueix(f, nova) {
+    posaContingut(f, nova);
     programaDesa();
     pintaGuio();
     if (E.seleccio === f.id) selecciona(f.id, false);
@@ -763,7 +798,6 @@
     if (esperen.has(f.id)) return;                     // ja s'hi està passant (doble clic)
     try {
       const { elements, fons } = await descompon(f.id);
-      if (E.directe.id === f.id) { E.directe.versio = copia(f); guardaMoment(); }
       const { id, nota, rellotge, ...abans } = copia(f);
       substitueix(f, { id, tipus: 'lliure', fons, elements: elements.map((e) => ({ id: nouId(), ...e })), nota, rellotge, abans });
       EDITOR.obre(f);
@@ -777,7 +811,7 @@
     const { id, nota, rellotge, abans, elements } = vella;
     const nova = { id, ...abans, nota, rellotge };
     for (const e of elements) if (e.rol) nova[e.rol] = e.rol === 'items' ? e.text.split('\n') : e.text;
-    if (E.directe.id === id) { delete E.directe.versio; guardaMoment(); }
+    alDirecte(f, (v) => posaContingut(v, nova));
     substitueix(f, nova);
     apuntaPas('Torna a tenir el disseny automàtic', () => substitueix(f, vella));
   }
@@ -806,10 +840,12 @@
       const s = E.temps.actiu ? restant() : segonsDe((troba(EDITOR.fitxa().id) || {}).seccio);
       return { queda: s, total: E.temps.actiu ? Math.max(E.temps.durada, s) : s, corre: E.temps.actiu };
     },
-    enPantalla: (f) => (E.directe.id !== f.id ? 'no' : JSON.stringify(E.directe.versio) === JSON.stringify(f) ? 'igual' : 'vella'),
+    enPantalla: (f) => (E.directe.id !== f.id ? 'no' : esIgualQueLaVersio(f) ? 'igual' : 'vella'),
+    existeix: (f) => f.tipus === 'lliure' && !!troba(f.id),
     canvi() { programaDesa(); pintaGuio(); refresca(); },
     envia: (f) => { enviaFitxa(f.id); },
-    tanca(f) { selecciona(f.id); },
+    haObert: () => diguesOnSoc(),
+    tanca(f) { selecciona(troba(f.id) ? f.id : E.seleccio); },
     avis: (...a) => avis(...a),
   });
 
@@ -825,8 +861,11 @@
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('application/x-fitxa', id);
     });
+    // Si la fitxa que s'arrossega es torna a pintar, el navegador pot no avisar que s'ha acabat: es mira
+    // què porta de debò, i no només l'id que en quedava.
+    const esFitxa = (e) => id && e.dataTransfer.types.includes('application/x-fitxa');
     g.addEventListener('dragover', (e) => {
-      if (!id) return;
+      if (!esFitxa(e)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
       const caixa = g.getBoundingClientRect();      // desplaça el guió a prop de les vores
@@ -843,7 +882,7 @@
       lloc = { seccio: sec.dataset.id, davant: sota ? sota.dataset.id : null };
     });
     g.addEventListener('drop', (e) => {
-      if (!id) return;
+      if (!esFitxa(e)) return;
       e.preventDefault();
       e.stopPropagation();
       const [quina, on] = [id, lloc];
@@ -940,6 +979,16 @@
     });
   }
   const esVideo = (nom) => /\.(mp4|m4v|webm|mov)$/i.test(nom);
+  // En una sessió compartida, dues persones poden posar alhora dues «foto.png» diferents. El nom porta una
+  // marca del contingut: el mateix fitxer sempre té el mateix nom, i dos de diferents, mai.
+  async function nomCompartit(net, file) {
+    const tros = file.size > 5e7 ? new Blob([String(file.size), file.slice(0, 2e7), file.slice(-2e7)]) : file;
+    const h_ = new Uint8Array(await crypto.subtle.digest('SHA-256', await tros.arrayBuffer()));
+    const marca = [...h_.slice(0, 4)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const p = net.lastIndexOf('.');
+    const [base, ext] = p > 0 ? [net.slice(0, p), net.slice(p)] : [net, ''];
+    return `${base.replace(/^[^a-z0-9]+/, '').slice(0, 80) || 'fitxer'}-${marca}${ext}`;
+  }
   async function jaDesat(nom, file) {
     const f = E.media.get(nom) || await E.magatzem.llegeixMedia(nom).catch(() => null);
     if (!f || f.size !== file.size) return false;
@@ -958,8 +1007,8 @@
       original = `enganxada-${dosXifres(d.getHours())}${dosXifres(d.getMinutes())}${dosXifres(d.getSeconds())}.${ext}`;
     }
     const net = netejaNom(original);
-    if (await jaDesat(net, file)) return net;
-    const nom = await nomLliure(net);
+    const nom = E.compartit ? await nomCompartit(net, file) : (await jaDesat(net, file)) ? net : await nomLliure(net);
+    if (E.media.has(nom) || (await E.magatzem.existeixMedia(nom))) return nom;
     try {
       await E.magatzem.desaMedia(nom, file);
     } catch (e) {
@@ -1089,15 +1138,19 @@
   });
 
   // ---------- Relator i conclusions ----------
+  const formaRelator = () => { const s = E.sessio.seccions.find((x) => x.id === E.seccioActual); return s ? `${s.id} ${esConclusions(s)} ${s.nom}` : ''; };
   function pintaRelator() {
     const box = $('#relator');
+    if (E.sessio) E.formaRelator = formaRelator();
     box.replaceChildren();
     if (!E.sessio) return;
     const s = E.sessio.seccions.find((x) => x.id === E.seccioActual);
     if (esConclusions(s)) {
       box.append(h('h2', null, 'Preguntes per als experts'));
       box.append(h('p', null, "Una per línia. Surten a la pantalla de conclusions mentre les acordeu amb el públic."));
-      const ta = h('textarea', { rows: 7, value: (E.sessio.preguntesFinals || []).join('\n') });
+      const ta = h('textarea', { rows: 7 });
+      ta._llegeix = () => (E.sessio.preguntesFinals || []).join('\n');
+      ta.value = ta._llegeix();
       ta.addEventListener('input', () => { E.sessio.preguntesFinals = ta.value.split('\n'); programaDesa(); refresca(); });
       box.append(ta);
       box.append(h('button', {
@@ -1115,7 +1168,9 @@
     if (s && esBloc(s)) {
       box.append(h('h2', null, `Recollit: ${s.nom}`));
       box.append(h('p', null, 'La pregunta, inquietud o proposta que formula el relator en tancar el bloc. Va al registre i a les conclusions.'));
-      const ta = h('textarea', { rows: 3, value: s.recollida || '' });
+      const ta = h('textarea', { rows: 3 });
+      ta._llegeix = () => s.recollida || '';
+      ta.value = ta._llegeix();
       ta.addEventListener('input', () => { s.recollida = ta.value; programaDesa(); });
       box.append(ta);
       return;
@@ -1140,8 +1195,11 @@
 
   // ---------- Desar ----------
   function programaDesa() {
-    $('#desat').textContent = 'Desant…';
-    if (E.magatzem && E.magatzem.envia && !E.enviant) $('#b-envia-canvis').textContent = 'Envia els meus canvis';
+    if (E.compartit) E.compartit.haCanviat();
+    else $('#desat').textContent = 'Desant…';
+    desaAviat();
+  }
+  function desaAviat() {
     clearTimeout(E.desaPendent);
     E.desaPendent = setTimeout(desa, 600);
   }
@@ -1151,6 +1209,7 @@
     try {
       await E.magatzem.desaSessio(E.sessio);
       await E.magatzem.escriu('registre.txt', registre());
+      if (E.compartit) return;
       const d = new Date();
       $('#desat').textContent = E.magatzem.tipus === 'url' ? 'Només lectura: no es desa' : `Desat a les ${d.getHours()}:${dosXifres(d.getMinutes())}`;
     } catch (e) {
@@ -1159,10 +1218,124 @@
     }
   }
   addEventListener('beforeunload', (e) => {
-    if (E.desaPendent) { desa(); e.preventDefault(); e.returnValue = ''; }
+    if (E.desaPendent) desa();
+    // Queda desat en aquest dispositiu, però els altres encara no ho tenen.
+    if (E.desaPendent || (E.compartit && E.compartit.dins() && !E.compartit.tot())) { e.preventDefault(); e.returnValue = ''; }
   });
 
+  // ---------- Sessió compartida ----------
+  // Tothom qui té oberta la mateixa sessió a la web hi treballa alhora (compartit.js). Els canvis dels altres
+  // arriben al mateix objecte E.sessio; aquí només s'ha de tornar a pintar el que toqui.
+  const NOM = `${CONFIG.id}-nom`;
+  const elMeuNom = () => (localStorage.getItem(NOM) || '').trim() || 'Algú';
+  function comparteix(m) {
+    E.gent = [];
+    E.xarxa = {};
+    E.compartit = m.compartit = new Compartit({
+      ...m.envia, sessio: m.info.id, nom: elMeuNom(), local: E.sessio, acord: m.acord,
+      enAcord() { m.acord = E.compartit.acord; desaAviat(); },
+      enCanvi: arribenCanvis,
+      enEstat(e) { E.xarxa.estat = e; pintaXarxa(); },
+      enGent(g) { E.gent = g; pintaGent(); },
+      enMedia: arribenFitxers,
+      enPujada(nom) { E.xarxa.puja = nom; pintaXarxa(); },
+      enError(text) { avis(`Un canvi no s'ha pogut compartir: ${text}.`, true); },
+      noms: fitxersSessio,
+      fitxer: (nom) => m.fitxerLocal(nom),
+    });
+    diguesOnSoc();
+    if (m.antiga) avis("En aquest dispositiu hi havia canvis d'una versió vella que no es van enviar mai. S'obre la d'ara; els altres continuen desats.", true);
+  }
+  addEventListener('online', () => { if (E.compartit) E.compartit.torna(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && E.compartit) E.compartit.torna(); });   // un mòbil que es desperta
+  function pintaXarxa() {
+    const { estat, puja } = E.xarxa;
+    $('#desat').textContent = estat === 'fora' ? 'Sense connexió: es desa aquí i ja s\'enviarà'
+      : estat === 'connectant' ? 'Connectant…' : puja ? 'Pujant un fitxer…' : estat === 'enviant' ? 'Enviant…' : ['Compartit', E.baixat].filter(Boolean).join('. ');
+    $('#desat').classList.toggle('fora', estat === 'fora');
+  }
+  function arribenCanvis(ops) {
+    if (E.seleccio && !troba(E.seleccio)) {           // l'han tret: passa a la que venia després
+      const i = E.ordre.indexOf(E.seleccio);
+      E.seleccio = [...E.ordre.slice(i + 1), ...E.ordre.slice(0, i).reverse()].find((id) => troba(id)) || (totes()[0] || { fitxa: {} }).fitxa.id || null;
+      diguesOnSoc();
+    }
+    if (E.edicio && !E.sessio.seccions.some((s) => s.id === E.edicio)) E.edicio = null;
+    pintaBarra();
+    pintaGuio();
+    pintaNota();
+    if (E.forma === formaEditor()) posaCamps($('#editor')); else pintaEditor();
+    if (E.formaRelator === formaRelator()) posaCamps($('#relator')); else pintaRelator();
+    pintaTemps();
+    refresca();
+    EDITOR.arriba(ops);
+    if (ops.some((o) => o.k === 'lletres')) lletresSessio().then(LLENC.registraLletres);
+    if (fitxersSessio().some((nom) => E.compartit && E.compartit.media.has(nom) && !E.media.has(nom))) arribenFitxers(fitxersSessio());
+  }
+  // Posa els valors nous als camps sense tornar-los a fer: no es perd ni el focus ni el cursor.
+  function posaCamps(on) {
+    for (const x of on.querySelectorAll('input, textarea, select')) {
+      if (!x._llegeix) continue;
+      const v = x._llegeix();
+      if (x.type === 'checkbox') { x.checked = v; continue; }
+      if (x.value === v) continue;
+      const cursor = x === document.activeElement && x.selectionStart != null ? [x.selectionStart, x.selectionEnd] : null;
+      x.value = v;
+      if (cursor) x.setSelectionRange(...cursor);
+    }
+  }
+  // Baixa els fitxers dels altres tan bon punt hi són: per veure'ls i per tenir-los si després cau la xarxa.
+  async function arribenFitxers(noms) {
+    const m = E.magatzem;
+    const faltaven = new Set(fitxersSessio());
+    let algun = false;
+    for (const nom of noms) {
+      if (!faltaven.has(nom) || E.media.has(nom) || (await m.existeixMedia(nom))) continue;
+      try { E.media.set(nom, await m.baixaCompartida(nom)); algun = true; } catch (e) { /* es tornarà a provar */ }
+      if (E.magatzem !== m) return;
+    }
+    if (algun) { refresca(); lletresSessio().then(LLENC.registraLletres); EDITOR.arriba([]); }
+  }
+  // Qui hi ha, i quina fitxa té oberta cadascú.
+  function diguesOnSoc() {
+    if (E.compartit) E.compartit.avisaOnSoc({ nom: elMeuNom(), fitxa: E.seleccio, edita: EDITOR.obert() || $('#editor').contains(document.activeElement) });
+  }
+  $('#editor').addEventListener('focusin', diguesOnSoc);
+  $('#editor').addEventListener('focusout', () => setTimeout(diguesOnSoc));
+  function pintaGent() {
+    const g = $('#gent');
+    const altres = (E.gent || []).filter((p) => !p.jo);
+    g.hidden = !E.compartit;
+    if (g.hidden) return;
+    const jo = (E.gent || []).find((p) => p.jo);
+    // Les etiquetes del guió s'han de tornar a posar si s'ha refet la fitxa on eren.
+    const ensenya = JSON.stringify([E.gent, elMeuNom(), document.querySelectorAll('.g-gent').length, E.ordre]);
+    if (g._ensenya === ensenya) return;
+    g.replaceChildren(
+      ...altres.slice(0, 4).map((p) => h('span', { class: `persona c${p.color}`, title: `${p.nom} també hi és` }, p.nom)),
+      ...(altres.length > 4 ? [h('span', { class: 'persona', title: altres.slice(4).map((p) => p.nom).join(', ') }, `i ${altres.length - 4} més`)] : []),
+      h('button', { type: 'button', class: `persona jo c${jo ? jo.color : 0}`, title: 'Canvia el teu nom', onclick: canviaNom }, `${elMeuNom()} (tu)`),
+    );
+    for (const x of document.querySelectorAll('.g-gent')) x.remove();
+    for (const p of altres) {
+      const b = p.fitxa && document.querySelector(`.g-fitxa[data-id="${CSS.escape(p.fitxa)}"]`);
+      if (b) b.append(h('span', { class: `g-gent persona c${p.color}${p.edita ? '' : ' mira'}`, title: p.edita ? `${p.nom} l'està editant` : `${p.nom} la té oberta` }, p.nom));
+    }
+    g._ensenya = JSON.stringify([E.gent, elMeuNom(), document.querySelectorAll('.g-gent').length, E.ordre]);
+  }
+  function canviaNom() {
+    const nom = (prompt('Com vols que et vegin els altres?', localStorage.getItem(NOM) || '') || '').trim().slice(0, 40);
+    if (!nom) return;
+    localStorage.setItem(NOM, nom);
+    diguesOnSoc();
+  }
+
   // ---------- Barra, avisos, menú ----------
+  // La fitxa que es veu ha canviat (a l'editor, o des d'un altre ordinador) i el públic encara veu la d'abans.
+  function pintaActualitza() {
+    const r = troba(E.directe.id);
+    $('#b-actualitza').hidden = !r || esCinema(r.fitxa) || !E.directe.versio || esIgualQueLaVersio(r.fitxa);
+  }
   function pintaBarra() {
     $('#b-edita-directe').hidden = !E.directe.id;
     $('#activitat').textContent = E.sessio.activitat || TEMA.nom;
@@ -1219,41 +1392,9 @@
     a.remove();
     tancaMenu();
   });
-  // Versió web: envia la còpia d'aquest dispositiu (guió i fitxers afegits) a qui munta les sessions.
-  async function enviaCanvis() {
-    if (E.enviant) return;
-    let nom = localStorage.getItem(`${CONFIG.id}-nom`) || '';
-    nom = (prompt('Com et dius? (perquè sàpiguen de qui són aquests canvis)', nom) || '').trim();
-    if (!nom) return;
-    localStorage.setItem(`${CONFIG.id}-nom`, nom);
-    let dispositiu = localStorage.getItem(`${CONFIG.id}-dispositiu`);
-    if (!dispositiu) {
-      dispositiu = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      localStorage.setItem(`${CONFIG.id}-dispositiu`, dispositiu);
-    }
-    const b = $('#b-envia-canvis');
-    E.enviant = true;
-    b.disabled = true;
-    try {
-      if (E.desaPendent) await desa();
-      await E.magatzem.enviaCanvis(nom, dispositiu, (fet, total) => {
-        b.textContent = total > 1 ? `Enviant… ${fet}/${total}` : 'Enviant…';
-      });
-      const d = new Date();
-      b.textContent = `Enviat a les ${d.getHours()}:${dosXifres(d.getMinutes())}`;
-      avis('Canvis enviats. Si en fas més, torna a prémer el botó: arribarà la versió nova.');
-    } catch (e) {
-      b.textContent = 'Envia els meus canvis';
-      avis(`No s'han pogut enviar: ${e.message}. Els canvis continuen desats en aquest dispositiu.`, true);
-    } finally {
-      E.enviant = false;
-      b.disabled = false;
-    }
-  }
-  $('#b-envia-canvis').addEventListener('click', enviaCanvis);
-
   $('#m-canvia').addEventListener('click', async () => {
     if (E.desaPendent) await desa();
+    if (E.compartit) E.compartit.tanca();
     location.href = location.pathname;
   });
 
@@ -1262,6 +1403,7 @@
   $('#b-repos').addEventListener('click', () => especial('repos'));
   $('#b-negre').addEventListener('click', () => especial('negre'));
   $('#b-envia').addEventListener('click', enviaPreparat);
+  $('#b-actualitza').addEventListener('click', () => { if (troba(E.directe.id)) enviaFitxa(E.directe.id); });
   $('#b-edita-directe').addEventListener('click', () => { if (E.directe.id) selecciona(E.directe.id); });
   // Després de triar amb el ratolí, el focus torna a la taula: si no, Enter i les fletxes anirien al
   // desplegable i no al guió. Amb el teclat, el focus es queda on és.
@@ -1414,11 +1556,13 @@
     try {
       let s = await m.llegeixSessio();
       if (!s) { s = TEMA.plantilla(); await m.desaSessio(s); }
-      normalitza(s);
+      CANVIS.normalitza(s);
+      if (E.compartit) { E.compartit.tanca(); E.compartit = null; }
       E.magatzem = m;
       E.sessio = s;
       E.media.clear();
       E.nous.clear();
+      nodesGuio.clear();
       E.directe = { especial: 'repos' };
       E.edicio = null;
       E.seccioActual = null;
@@ -1439,12 +1583,12 @@
       mostraDirecte({});
       enviaTemps();
       $('#desat').textContent = { url: 'Només lectura', navegador: 'Es desa en aquest navegador', web: 'Es desa en aquest dispositiu' }[m.tipus] || `Carpeta: ${m.nom}`;
-      $('#b-envia-canvis').hidden = !m.envia;
+      if (m.envia) comparteix(m);
       if (m.precarrega) {
         m.precarrega((n, total, errors) => {
-          if (n < total) $('#desat').textContent = `Baixant per anar sense internet (${n}/${total})`;
-          else if (errors) $('#desat').textContent = `Sense internet hi faltarien ${errors} fitxers`;
-          else $('#desat').textContent = 'Llest per anar sense internet';
+          E.baixat = n < total ? `Baixant per anar sense internet (${n}/${total})`
+            : errors ? `Sense internet hi faltarien ${errors} fitxers` : 'Llest per anar sense internet';
+          if (E.compartit) pintaXarxa(); else $('#desat').textContent = E.baixat;
         });
       }
     } catch (e) {
@@ -1496,6 +1640,8 @@
       type: 'button', class: 'boto gran', onclick: () => obre(new MagatzemXifrat(clau, s, index.envia)),
     }, [h('span', null, [s.etiqueta ? `${s.etiqueta}. ` : '', s.titol]), s.data ? h('span', { class: 'web-data' }, dataLlarga(s.data)) : null]))));
     $('#web-llista').hidden = false;
+    $('#web-qui').hidden = !index.envia;
+    $('#web-nom').value = localStorage.getItem(NOM) || '';
     return true;
   }
   $('#web-codi').addEventListener('submit', async (e) => {
@@ -1508,6 +1654,7 @@
     if ($('#web-recorda').checked) await BD.put(`${CONFIG.id}-control`, 'clau-web', clau).catch(() => {});
     if (!(await llistaSessions(clau))) $('#web-error').textContent = "No s'han pogut baixar les sessions. Mira la connexió.";
   });
+  $('#web-nom').addEventListener('input', (e) => localStorage.setItem(NOM, e.target.value.trim()));
   $('#web-surt').addEventListener('click', async () => {
     await BD.put(`${CONFIG.id}-control`, 'clau-web', null).catch(() => {});
     location.reload();

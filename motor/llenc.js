@@ -137,15 +137,16 @@ window.LLENC = (() => {
 
   // Dibuixa els elements, de sota a sobre. Els nodes que ja hi eren i tenen el mateix contingut només
   // es mouen de lloc: així els vídeos no tornen a començar a cada canvi de l'editor.
-  // x: { ctx, media(nom) i peca(camí) -> adreça, buits: ensenya els llocs per omplir }
+  // x: { ctx, media(nom) i peca(camí) -> adreça, buits: ensenya els llocs per omplir, quiet: id }
   function dibuixa(llenc, elements, x) {
     const abans = llenc._nodes || new Map();
     const ara = new Map();
     elements.forEach((e, i) => {
       const c = clau(e, x);
       let n = abans.get(e.id);
-      if (!n || n._clau !== c) { n = construeix(e, x); n._clau = c; }
-      posa(n, e);
+      const quiet = n && x.quiet === e.id;             // s'hi està escrivint: no es toca
+      if (!n || (n._clau !== c && !quiet)) { n = construeix(e, x); n._clau = c; }
+      if (!quiet) posa(n, e);
       if (llenc.children[i] !== n) llenc.insertBefore(n, llenc.children[i] || null);
       ara.set(e.id, n);
     });
