@@ -7,15 +7,17 @@
   --p-font-titol: 'Rammetto One', serif;
   --p-font-text: 'Albert Sans', sans-serif;
   --p-font-peu: 'EB Garamond', serif;
+  /* La taula: preparat, en pantalla i notes */
+  --c-preparat: #60C0D0;
+  --c-viu: #B80C12;
+  --c-nota: #F8F058;
 }
 
 /* Fons que es poden triar per a cada fitxa (TEMA.fons). Serveixen també per al rellotge del racó.
    Els retalls del collage estan retallats sobre blau: en altres fons no surten. */
 .fons-groc { --p-fons: #F8F058; }
 .fons-blanc { --p-fons: #FFFFFF; }
-.fons-negre { --p-fons: #0D0D0D; --p-text: #FFFFFF; color: #FFFFFF; }
-.fons-negre .pregunta, .fons-negre .pt-pregunta, .fons-negre .llista-titol,
-.fons-negre .recollides-titol, .fons-negre .portada-titol { color: #E8323A; }
+.fons-negre { --p-fons: #0D0D0D; --p-text: #FFFFFF; --p-titol: #E8323A; color: #FFFFFF; }
 .capa.fons-groc .retall, .capa.fons-blanc .retall, .capa.fons-negre .retall { display: none; }
 
 /* La fletxa dels cartells, a baix a la dreta de les pantalles de text. */
@@ -30,3 +32,13 @@
   font-size: 5vw;
   line-height: 1;
 }
+
+/* La detonació del temporitzador (detonacio.js) */
+.detonacio-titol {
+  position: absolute; left: 5vw; top: 0; bottom: 0; width: 31vw; display: flex; align-items: center;
+  font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol);
+  font-size: 4.9vw; line-height: 1.08; animation: detonacio-titol .3s 1.6s both;
+}
+.detonacio-llamp { position: absolute; inset: 0; background: #fff; animation: detonacio-llamp 1.4s ease-in both; }
+@keyframes detonacio-titol { from { opacity: 0; } }
+@keyframes detonacio-llamp { 0%, 20% { opacity: 1; } 100% { opacity: 0; } }

@@ -6,6 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Taula de control</title>
 <link rel="stylesheet" href="motor/control.css">
+<link rel="stylesheet" href="motor/llenc.css">
+<link rel="stylesheet" href="motor/editor.css">
 <script src="config.js"></script>
 </head>
 <body>
@@ -44,25 +46,27 @@
     </div>
     <div id="nota-prep" class="nota" hidden></div>
     <button type="button" id="b-envia" class="envia">Envia a la pantalla <kbd>Enter</kbd></button>
+    <form id="rapida" class="rapida">
+      <label for="r-text">Pregunta o frase nova, a l'instant <kbd>P</kbd></label>
+      <div class="rapida-fila">
+        <textarea id="r-text" rows="1" placeholder="Escriu-la aquí"></textarea>
+        <button type="submit" class="boto" title="Enter">Prepara</button>
+        <button type="button" id="r-envia" class="boto vermell" title="Ctrl+Enter">Envia ja</button>
+      </div>
+    </form>
     <div id="editor" class="editor"></div>
     <p class="pista">Per afegir imatges o vídeos al bloc, enganxa'ls (Ctrl+V) o arrossega'ls a qualsevol lloc d'aquesta finestra.</p>
   </section>
 
   <section class="columna" aria-label="En pantalla">
     <div class="marc marc-directe">
-      <span class="pestanya">En pantalla</span>
+      <span class="pestanya">En pantalla <button type="button" id="b-edita-directe" class="pestanya-boto" hidden>Edita-ho</button></span>
       <div class="monitor"><iframe id="if-dir" src="pantalla.html?mini" tabindex="-1" title="El que veu el públic"></iframe></div>
     </div>
-    <div id="video" class="panell video" hidden>
-      <button type="button" id="v-play" class="boto">Play</button>
-      <button type="button" id="v-enrere" class="boto">−10 s</button>
-      <button type="button" id="v-inici" class="boto">Des del principi</button>
-      <button type="button" id="v-so" class="boto">Silencia</button>
-      <span id="v-temps" class="video-temps"></span>
-    </div>
-    <div class="panell temporitzador">
+    <div class="panell temporitzador" role="group" aria-label="Temporitzador">
       <div class="temps-fila">
-        <span id="t-digits" class="temps-digits">15:00</span>
+        <button type="button" id="t-digits" class="temps-digits" title="Clica-hi per escriure un altre temps"></button>
+        <input type="text" id="t-edita" class="temps-digits" aria-label="Temps nou, en minuts o minuts:segons" autocomplete="off" hidden>
         <span id="t-nom" class="temps-nom"></span>
       </div>
       <div class="temps-botons">
@@ -71,24 +75,54 @@
         <button type="button" id="t-menys" class="boto">−1 min</button>
         <button type="button" id="t-mes" class="boto">+1 min</button>
       </div>
+      <div class="temps-botons temps-posa"><span>Posa'l a</span><span id="t-presets"></span></div>
       <label class="check"><input type="checkbox" id="t-visible" checked> Rellotge petit al racó de la pantalla <kbd>C</kbd></label>
-      <label class="check"><input type="checkbox" id="t-auto" checked> Comença sol quan surt la pregunta d'un bloc</label>
+      <details class="temps-opcions">
+        <summary>Sons i opcions del temporitzador</summary>
+        <label class="check"><input type="checkbox" id="t-tictac"> Tic-tac fluix els últims 10 segons</label>
+        <div class="opcio"><label for="t-alarma">Quan s'acaba, sona</label>
+          <select id="t-alarma"></select>
+          <button type="button" id="t-escolta" class="boto">Escolta</button></div>
+        <div class="opcio"><label for="t-volum">Volum</label>
+          <input type="range" id="t-volum" min="0" max="100" step="5"></div>
+        <div class="opcio" id="t-sorpresa-fila">
+          <label class="check"><input type="checkbox" id="t-sorpresa"> <span id="t-sorpresa-nom"></span></label>
+          <label>1 de cada <input type="number" id="t-cada" min="1" max="999"></label>
+          <button type="button" id="t-prova" class="boto" title="Es veu només al monitor blau de «Preparat», però el so surt pels altaveus">Prova-la</button></div>
+        <div class="opcio"><label for="t-auto">Quan surt la pregunta d'un bloc</label>
+          <select id="t-auto">
+            <option value="res">No toquis el temporitzador</option>
+            <option value="prepara">Prepara els minuts del bloc, aturat</option>
+            <option value="engega">Engega'l amb els minuts del bloc</option>
+          </select></div>
+      </details>
+    </div>
+    <div id="video" class="panell video" hidden>
+      <button type="button" id="v-play" class="boto">Play</button>
+      <button type="button" id="v-enrere" class="boto">−10 s</button>
+      <button type="button" id="v-inici" class="boto">Des del principi</button>
+      <button type="button" id="v-so" class="boto">Silencia</button>
+      <span id="v-temps" class="video-temps"></span>
     </div>
     <div id="relator" class="panell relator"></div>
   </section>
 </main>
 
+<div id="lliure" class="lliure" hidden></div>
+
 <div id="inici" class="inici">
+  <img id="inici-imatge" class="inici-imatge" alt="" hidden>
   <div class="inici-panell">
-    <h1>Taula de control</h1>
+    <h1 id="inici-titol">Taula de control</h1>
+    <p class="inici-que">Prepara les pantalles d'una sessió i projecta-les quan toqui.</p>
     <div class="nomes-local">
-      <p>Obre la carpeta de la sessió. Hi ha d'haver un fitxer <code>sessio.json</code> i una carpeta
-      <code>media</code>; si la carpeta és buida, s'hi crea una sessió nova.</p>
       <div class="inici-botons">
         <button type="button" id="b-repren" class="envia" hidden></button>
         <button type="button" id="b-obre" class="boto gran">Obre la carpeta d'una sessió</button>
-        <button type="button" id="b-navegador" class="boto">Treballa sense carpeta (es desa en aquest navegador)</button>
+        <button type="button" id="b-navegador" class="boto gran">Treballa sense carpeta</button>
       </div>
+      <p>Una sessió és una carpeta amb el guió, les imatges i els vídeos. Si en tries una de buida, hi
+      comences una sessió nova. Sense carpeta, tot es desa en aquest navegador.</p>
       <p id="inici-avis" class="inici-avis"></p>
     </div>
     <div id="web" hidden>
@@ -114,6 +148,12 @@
 
 <script src="motor/xifrat.js"></script>
 <script src="motor/magatzem.js"></script>
+<script src="motor/sons.js"></script>
+<script src="motor/comu.js"></script>
+<script src="motor/llenc.js"></script>
+<script src="motor/geometria.js"></script>
+<script src="motor/biblioteca.js"></script>
+<script src="motor/editor.js"></script>
 <script src="motor/control.js"></script>
 </body>
 </html>

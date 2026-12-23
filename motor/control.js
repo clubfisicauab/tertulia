@@ -5,18 +5,7 @@
   const ifPrep = $('#if-prep');
   const ifDir = $('#if-dir');
 
-  function h(tag, props, kids) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(props || {})) {
-      if (v == null || v === false) continue;
-      if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-      else if (k === 'class') e.className = v;
-      else if (k === 'value' || k === 'checked') e[k] = v;
-      else e.setAttribute(k, v === true ? '' : v);
-    }
-    for (const c of [].concat(kids == null ? [] : kids)) if (c != null && c !== false) e.append(c);
-    return e;
-  }
+  const { h } = COMU;
   const nouId = () => Math.random().toString(36).slice(2, 9);
   const dosXifres = (n) => String(n).padStart(2, '0');
   const MESOS = ['gener', 'febrer', 'març', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
@@ -28,7 +17,7 @@
   }
   const format = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${dosXifres(s % 60)}`; };
   const formatVideo = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${dosXifres(s % 60)}`; };
-  const editant = (t) => t && t.closest && t.closest('input, textarea, select, [contenteditable]');
+  const editant = (t) => t && t.closest && t.closest('input:not([type=checkbox]):not([type=range]):not([type=color]), textarea, select, [contenteditable]');
 
   const E = {
     magatzem: null,
@@ -40,7 +29,10 @@
     abansNegre: null,
     seccioActual: null,            // el bloc on som (el de l'última fitxa enviada)
     nous: new Set(),               // fitxes afegides en aquesta sessió
-    temps: { actiu: false, visible: true, auto: true, durada: 900, restant: 900, enMarxa: false, finsA: 0, seccioId: null, nom: '' },
+    avancat: false,                // la fitxa preparada l'ha triat la taula en enviar l'anterior
+    blocTemps: null,               // l'últim bloc que ha tocat el temporitzador (si l'opció hi és)
+    desfer: [],                    // com tornar enrere els últims canvis del guió
+    temps: { actiu: false, visible: true, durada: 900, restant: 900, enMarxa: false, finsA: 0, acabat: false, sorpresa: false },
     pantalla: null,
     esperaHola: false,
     videoEstat: null,
@@ -54,14 +46,23 @@
     return r;
   }
   function troba(id) { return id && E.sessio ? totes().find((x) => x.fitxa.id === id) || null : null; }
-  const teFig = (f) => f.tipus === 'imatge' || (f.tipus === 'video' && f.bucle);
+  const teFig = (f) => { const o = f.abans || f; return o.tipus === 'imatge' || (o.tipus === 'video' && o.bucle) || teCamp(f, 'fig'); };
   function figNum(id) {
     let n = 0;
     for (const { fitxa } of totes()) if (teFig(fitxa)) { n++; if (fitxa.id === id) return n; }
     return null;
   }
+  const teCamp = (f, camp) => (f.elements || []).some((e) => e.camp === camp);
+  const copia = (v) => JSON.parse(JSON.stringify(v));
+  // El tipus d'una fitxa o, si s'ha passat a lliure, el que tenia: una pregunta continua sent-ho.
+  const origen = (f) => (f.abans ? f.abans.tipus : f.tipus);
+  const esPregunta = (f) => /^pregunta/.test(origen(f));
+  function textPregunta(f) {
+    const de = (rol) => (f.elements ? (f.elements.find((e) => e.rol === rol) || {}).text : f[rol]);
+    return [de('text'), de('detall')].filter(Boolean).join(' ');
+  }
   const esBloc = (s) => s.recollida !== undefined;
-  const esConclusions = (s) => s && s.fitxes.some((f) => f.tipus === 'recollides');
+  const esConclusions = (s) => s && s.fitxes.some((f) => origen(f) === 'recollides' || teCamp(f, 'preguntes'));
   const recollidesDelsBlocs = () => E.sessio.seccions.filter(esBloc).map((s) => (s.recollida || '').trim()).filter(Boolean);
   function preguntesPerMostrar() {
     const finals = (E.sessio.preguntesFinals || []).map((x) => x.trim()).filter(Boolean);
@@ -91,6 +92,7 @@
     const ctx = {
       sessio: { titol: s.titol, activitat: s.activitat, etiqueta: s.etiqueta, dataLlarga: dataLlarga(s.data) },
       reproduir: !!reproduir,
+      preguntes: preguntesPerMostrar(),
     };
     const r = ref && ref.id ? troba(ref.id) : null;
     if (!r) return ctx;
@@ -99,7 +101,6 @@
       idxBloc: Math.max(0, s.seccions.filter(esBloc).indexOf(r.seccio)),
     };
     ctx.fig = figNum(r.fitxa.id);
-    if (r.fitxa.tipus === 'recollides') ctx.preguntes = preguntesPerMostrar();
     return ctx;
   }
 
@@ -123,13 +124,20 @@
     return { clau: `${nom}:${f.size}:${f.lastModified || 0}`, blob: f };
   }
 
+  const lletresSessio = () => Promise.all((E.sessio.lletres || []).map(async (l) => ({ nom: l.nom, media: await mediaPer(l.media) })));
+
+  // «versio», si hi és, és la còpia del que es va enviar: d'una fitxa lliure, el públic en veu aquella
+  // fins que es torna a enviar, encara que mentrestant s'estigui retocant a l'editor.
   async function missatge(ref, opcions = {}) {
     const ctx = ctxDe(ref, opcions.reproduir);
     const r = ref && ref.id ? troba(ref.id) : null;
     let fitxa;
     if (r) {
-      fitxa = JSON.parse(JSON.stringify(r.fitxa));
-      ctx.media = await mediaPer(r.fitxa.media);
+      fitxa = copia(ref.versio || r.fitxa);
+      ctx.media = await mediaPer(fitxa.media);
+      ctx.mitjans = {};
+      for (const nom of LLENC.mitjansDe(fitxa)) ctx.mitjans[nom] = await mediaPer(nom);
+      ctx.lletres = await lletresSessio();
     } else {
       fitxa = { tipus: ref && ref.especial === 'negre' ? 'negre' : 'portada' };
     }
@@ -142,6 +150,9 @@
   }
   async function mostraDirecte(opcions = {}) {
     if (!E.sessio) return;
+    // Si s'ha tret del guió la fitxa que hi ha en pantalla, el públic la continua veient fins que
+    // s'enviï una altra cosa (si no, li sortiria la portada de cop).
+    if (E.directe.id && !troba(E.directe.id)) return;
     const m = await missatge(E.directe, opcions);
     for (const w of finestresDirecte()) envia(w, m);
   }
@@ -157,25 +168,37 @@
   }
 
   // ---------- Enviar a la pantalla ----------
-  async function enviaPreparat() {
-    const r = troba(E.seleccio);
-    if (!r) return;
-    E.directe = { id: r.fitxa.id };
+  const directeDe = (f) => ({ id: f.id, ...(f.tipus === 'lliure' ? { versio: copia(f) } : {}) });
+  async function enviaFitxa(id) {
+    const r = troba(id);
+    const mateixa = r.fitxa.tipus === 'lliure' && E.directe.id === id;
+    E.directe = directeDe(r.fitxa);
     E.abansNegre = null;
     E.videoEstat = null;
     const canviaDeBloc = E.seccioActual !== r.seccio.id;
     E.seccioActual = r.seccio.id;
-    const obreBloc = (/^pregunta/.test(r.fitxa.tipus) && esBloc(r.seccio)) || r.fitxa.tipus === 'recollides';
-    if (obreBloc && E.temps.auto && r.seccio.durada && E.temps.seccioId !== r.seccio.id) {
-      posaTemps(r.seccio, true);
+    const obreBloc = (esPregunta(r.fitxa) && esBloc(r.seccio)) || origen(r.fitxa) === 'recollides';
+    if (obreBloc && E.blocTemps !== r.seccio.id && r.seccio.durada) {
+      E.blocTemps = r.seccio.id;
+      if (PREF.auto === 'engega') posaTemps(segonsDe(r.seccio), true);
+      else if (PREF.auto === 'prepara' && !E.temps.enMarxa) posaTemps(segonsDe(r.seccio), false);
     }
-    await mostraDirecte({ reproduir: true });
-    const ids = totes().map((x) => x.fitxa.id);
-    const seg = ids[ids.indexOf(r.fitxa.id) + 1];
-    if (seg) E.seleccio = seg;
-    E.edicio = null;
+    await mostraDirecte({ reproduir: true, transicio: mateixa ? false : undefined });
+    guardaMoment();
     pintaTot();
     if (canviaDeBloc) pintaRelator();
+  }
+  // Envia la preparada i en prepara la següent.
+  async function enviaPreparat() {
+    if (!troba(E.seleccio)) return;
+    const enviada = E.seleccio;
+    await enviaFitxa(enviada);
+    const ids = totes().map((x) => x.fitxa.id);
+    const seg = ids[ids.indexOf(enviada) + 1];
+    if (seg) { E.seleccio = seg; E.avancat = true; }
+    E.edicio = null;
+    guardaMoment();
+    pintaTot();
     mostraPreparat();
     const b = document.querySelector(`.g-fitxa[data-id="${E.seleccio}"]`);
     if (b) b.scrollIntoView({ block: 'nearest' });
@@ -191,6 +214,7 @@
       E.directe = { especial: tipus };
     }
     E.videoEstat = null;
+    guardaMoment();
     mostraDirecte({});
     pintaBarra();
     marcaGuio();
@@ -198,58 +222,144 @@
   }
 
   // ---------- Temporitzador ----------
+  // Va a part de les fitxes: només el mouen els seus botons (o l'opció «Quan surt la pregunta d'un
+  // bloc»). El mateix temps surt al racó, a la fitxa de temporitzador i a la pregunta amb temps.
+  const PREF = { auto: 'res', tictac: true, alarma: 'bol', volum: 70, sorpresa: false, cada: 20 };
+  try { Object.assign(PREF, JSON.parse(localStorage.getItem('taula-temps') || '{}')); } catch (e) { /* res */ }
+  const desaPref = () => { try { localStorage.setItem('taula-temps', JSON.stringify(PREF)); } catch (e) { /* res */ } };
+
   const restant = () => (E.temps.enMarxa ? (E.temps.finsA - Date.now()) / 1000 : E.temps.restant);
   function enviaTemps(w) {
-    const msg = { t: 'temps', temps: { ...E.temps } };
-    if (w) envia(w, msg);
-    else [ifPrep.contentWindow, ...finestresDirecte()].forEach((x) => envia(x, msg));
+    const msg = (x) => ({ t: 'temps', temps: { ...E.temps, sorpresa: E.temps.sorpresa && x !== ifPrep.contentWindow } });
+    for (const x of w ? [w] : [ifPrep.contentWindow, ...finestresDirecte()]) envia(x, msg(x));
   }
-  function posaTemps(seccio, arrenca) {
-    const d = (Number(seccio.durada) || 15) * 60;
-    Object.assign(E.temps, {
-      actiu: true, seccioId: seccio.id, nom: seccio.nom, durada: d, restant: d,
-      enMarxa: arrenca, finsA: Date.now() + d * 1000,
-    });
+  // Després de cada canvi: es torna a sortejar la sorpresa, es reprogramen els sons i s'avisa tothom.
+  function canviTemps() {
+    const t = E.temps;
+    if (t.enMarxa) {
+      t.acabat = false;
+      t.sorpresa = PREF.sorpresa && !!TEMA.sorpresa && Math.random() < 1 / Math.max(1, PREF.cada);
+      SONS.programa({ finsA: t.finsA, tictac: PREF.tictac, alarma: t.sorpresa ? TEMA.sorpresa.so : PREF.alarma });
+    } else {
+      t.sorpresa = false;
+      SONS.atura();
+    }
     enviaTemps();
     pintaTemps();
+    guardaMoment();
+  }
+  function posaRestant(segons, enMarxa) {
+    const t = E.temps;
+    Object.assign(t, { actiu: true, acabat: false, restant: segons, enMarxa, finsA: Date.now() + segons * 1000 });
+    t.durada = Math.max(t.durada, segons);
+  }
+  // Un temps nou de cap a peus: continua en marxa si ja hi anava.
+  function posaTemps(segons, enMarxa = E.temps.enMarxa) {
+    E.temps.durada = segons;
+    posaRestant(segons, enMarxa);
+    canviTemps();
+  }
+  const segonsDe = (seccio) => (Number(seccio && seccio.durada) || 15) * 60;
+  function blocActual() {
+    const r = troba(E.directe.id) || troba(E.seleccio);
+    return (r && r.seccio.durada && r.seccio) || null;
   }
   function marxaTemps() {
     const t = E.temps;
-    if (!t.actiu) {
-      const r = troba(E.directe.id) || troba(E.seleccio);
-      const s = r && esBloc(r.seccio) ? r.seccio : E.sessio.seccions.find(esBloc);
-      if (s) posaTemps(s, true);
-      return;
-    }
-    if (t.enMarxa) { t.restant = Math.max(0, restant()); t.enMarxa = false; }
-    else { t.finsA = Date.now() + Math.max(0, t.restant) * 1000; t.enMarxa = true; }
-    enviaTemps();
-    pintaTemps();
+    if (!t.actiu) { posaTemps(segonsDe(blocActual()), true); return; }
+    if (t.enMarxa) posaRestant(Math.max(0, restant()), false);
+    else posaRestant(t.restant > 0 ? t.restant : t.durada, true);   // si s'havia acabat, torna a començar
+    canviTemps();
   }
   function ajustaTemps(segons) {
     const t = E.temps;
-    if (!t.actiu) return;
-    if (t.enMarxa) t.finsA += segons * 1000;
-    else t.restant = Math.max(0, t.restant + segons);
-    enviaTemps();
-    pintaTemps();
+    if (!t.actiu) { posaTemps(Math.max(60, segonsDe(blocActual()) + segons), false); return; }
+    // Sumar un minut quan ja s'havia acabat vol dir «us en dono un més»: es torna a posar en marxa.
+    posaRestant(Math.max(0, restant() + segons), t.enMarxa || (t.acabat && segons > 0));
+    canviTemps();
   }
   function reiniciaTemps() {
+    if (E.temps.actiu) posaTemps(E.temps.durada, false);
+  }
+  function vigilaTemps() {
     const t = E.temps;
-    if (!t.actiu) return;
-    t.restant = t.durada;
-    t.enMarxa = false;
+    if (!t.enMarxa || restant() > 0) return;
+    if (!SONS.haSonat(t.finsA)) SONS.toca(t.sorpresa ? TEMA.sorpresa.so : PREF.alarma);
+    Object.assign(t, { restant: 0, enMarxa: false, acabat: true });
     enviaTemps();
     pintaTemps();
+    guardaMoment();
+  }
+  // El que es veu ha de sobreviure a una recàrrega de la taula a mitja sessió (F5, un bloqueig):
+  // el temps que corre, el que hi ha en pantalla i el que estava preparat.
+  const clauMoment = () => `taula-moment:${E.magatzem.nom || ''}:${E.sessio.titol}`;
+  function guardaMoment() {
+    if (!E.sessio) return;
+    const { temps, directe, seccioActual, seleccio } = E;
+    try { sessionStorage.setItem(clauMoment(), JSON.stringify({ temps, directe, seccioActual, seleccio })); } catch (e) { /* res */ }
+  }
+  function recuperaMoment() {
+    try {
+      const m = JSON.parse(sessionStorage.getItem(clauMoment()) || 'null');
+      if (!m) return;
+      Object.assign(E.temps, m.temps);
+      if (m.directe.especial || troba(m.directe.id)) { E.directe = m.directe; E.seccioActual = m.seccioActual; }
+      if (troba(m.seleccio)) E.seleccio = m.seleccio;
+      $('#t-visible').checked = E.temps.visible;
+    } catch (e) { /* res */ }
+  }
+
+  function pintaDigits(txt) {
+    const d = $('#t-digits');
+    if (d.dataset.txt === txt) return;
+    d.dataset.txt = txt;
+    COMU.xifres(d, txt);
   }
   function pintaTemps() {
     const t = E.temps;
-    const s = t.actiu ? restant() : t.durada;
-    $('#t-digits').textContent = format(s);
+    const b = blocActual();
+    const s = t.actiu ? restant() : segonsDe(b);
+    pintaDigits(format(s));
     $('#t-digits').classList.toggle('poc', t.actiu && s < 60);
-    $('#t-nom').textContent = t.actiu ? `${t.nom}, ${Math.round(t.durada / 60)} min` : 'Encara no ha començat cap bloc';
-    const etiqueta = t.enMarxa ? 'Pausa ' : t.actiu && t.restant < t.durada ? 'Continua ' : 'Comença ';
-    $('#t-marxa').firstChild.textContent = etiqueta;
+    const de = `de ${format(t.durada).replace(/:00$/, ' min')}`;
+    $('#t-nom').textContent = !t.actiu ? 'Encara no ha començat' : t.acabat ? `S'ha acabat (${de})` : `${t.enMarxa ? 'En marxa' : 'Aturat'}, ${de}`;
+    $('#t-marxa').firstChild.textContent = t.enMarxa ? 'Pausa ' : t.actiu && !t.acabat && t.restant < t.durada ? 'Continua ' : 'Comença ';
+    const delBloc = b ? `${b.nom}: ${b.durada} min` : '';
+    const p = $('#t-presets');
+    if (p.dataset.bloc !== delBloc || !p.children.length) {
+      p.dataset.bloc = delBloc;
+      p.replaceChildren(...[1, 5, 10, 15, 20, 25].map((m) =>
+        h('button', { type: 'button', class: 'boto petit', 'aria-label': `${m} minuts`, onclick: () => posaTemps(m * 60) }, `${m}`)));
+      if (b) p.append(h('button', { type: 'button', class: 'boto petit', onclick: () => posaTemps(segonsDe(blocActual())) }, delBloc));
+    }
+  }
+  // Escriure el temps a mà: «8» són vuit minuts; «7:30», set i mig; «0:45», quaranta-cinc segons.
+  function llegeixTemps(txt) {
+    const m = /^\s*(\d{1,3})(?:\s*[:.,']\s*(\d{1,2}))?\s*$/.exec(txt);
+    if (!m) return null;
+    const seg = Number(m[1]) * 60 + Number(m[2] || 0);
+    return seg > 0 ? seg : null;
+  }
+  function editaTemps() {
+    const i = $('#t-edita');
+    i.value = $('#t-digits').dataset.txt;
+    i.dataset.abans = i.value;
+    $('#t-digits').hidden = true;
+    i.hidden = false;
+    i.focus();
+    i.select();
+  }
+  function acabaEditarTemps(aplica) {
+    const i = $('#t-edita');
+    if (i.hidden) return;
+    i.hidden = true;
+    $('#t-digits').hidden = false;
+    if (!aplica || i.value.trim() === i.dataset.abans) return;
+    const seg = llegeixTemps(i.value);
+    if (!seg) { avis('Escriu el temps en minuts (8) o en minuts i segons (7:30).', true); return; }
+    const t = E.temps;
+    const aMig = t.actiu && !t.acabat && (t.enMarxa || t.restant < t.durada);
+    if (aMig) { posaRestant(seg, t.enMarxa); canviTemps(); } else posaTemps(seg, false);
   }
 
   // ---------- Vídeo en pantalla ----------
@@ -273,7 +383,7 @@
   }
 
   // ---------- Guió ----------
-  const NOMS = { portada: 'Portada', pregunta: 'Pregunta', 'pregunta-temps': 'Preg.+temps', imatge: 'Imatge', video: 'Vídeo', text: 'Text', llista: 'Llista', recollides: 'Preguntes', temporitzador: 'Temps' };
+  const NOMS = { portada: 'Portada', pregunta: 'Pregunta', 'pregunta-temps': 'Preg.+temps', imatge: 'Imatge', video: 'Vídeo', text: 'Text', llista: 'Llista', recollides: 'Preguntes', temporitzador: 'Temps', lliure: 'Lliure' };
   // Fitxes que es poden afegir des del guió, amb el seu contingut inicial.
   const NOVES = [
     ['pregunta', 'Pregunta', { text: '', detall: '' }],
@@ -290,6 +400,7 @@
     const n = figNum(f.id);
     return n ? `fig. ${n}` : NOMS[f.tipus] || f.tipus;
   }
+  const textsDe = (f) => (f.elements || []).filter((e) => e.mena === 'text' && !e.camp);
   function resum(f) {
     switch (f.tipus) {
       case 'portada': return E.sessio.titol;
@@ -298,6 +409,7 @@
       case 'llista': return f.titol;
       case 'recollides': return f.titol || TEMA.textos.recollides;
       case 'temporitzador': return 'Temporitzador a tota pantalla';
+      case 'lliure': return textsDe(f).sort((a, b) => b.mida - a.mida).map((e) => e.text)[0] || 'Fitxa lliure';
       default: return '';
     }
   }
@@ -306,7 +418,7 @@
     const scroll = g.scrollTop;
     g.replaceChildren();
     for (const s of E.sessio.seccions) {
-      const sec = h('section', { class: 'g-seccio' });
+      const sec = h('section', { class: 'g-seccio', 'data-id': s.id });
       sec.append(h('button', { type: 'button', class: 'g-cap', 'data-id': s.id, title: 'Edita el bloc', onclick: () => editaSeccio(s.id) }, [
         h('span', { class: 'g-nom' }, s.nom || 'Sense nom'),
         s.durada ? h('span', { class: 'g-durada' }, `${s.durada} min`) : null,
@@ -315,7 +427,7 @@
       for (const f of s.fitxes) {
         const text = resum(f);
         sec.append(h('button', {
-          type: 'button', class: 'g-fitxa', 'data-id': f.id,
+          type: 'button', class: 'g-fitxa', 'data-id': f.id, draggable: 'true',
           onclick: () => selecciona(f.id, false),
           ondblclick: () => { selecciona(f.id, false); enviaPreparat(); },
         }, [
@@ -330,10 +442,16 @@
         class: 'mini-boto', 'aria-label': `Afegeix una fitxa a ${s.nom}`,
         onchange: (e) => {
           const nova = NOVES.find((x) => x[0] === e.target.value);
+          const disseny = (TEMA.dissenys || []).find((x) => x.nom === e.target.value);
           e.target.value = '';
-          if (nova) afegeix(s, { tipus: nova[0], ...JSON.parse(JSON.stringify(nova[2])) });
+          if (nova) afegeix(s, { tipus: nova[0], ...copia(nova[2]) });
+          else novaLliure(s, disseny);
         },
-      }, [h('option', { value: '' }, '+ Afegeix…'), ...NOVES.map(([v, nom]) => h('option', { value: v }, nom))]);
+      }, [
+        h('option', { value: '' }, '+ Afegeix…'),
+        ...NOVES.map(([v, nom]) => h('option', { value: v }, nom)),
+        h('optgroup', { label: 'Lliures (es munten a mà)' }, [h('option', { value: 'blanc' }, 'En blanc'), ...(TEMA.dissenys || []).map((d) => h('option', { value: d.nom }, d.nom))]),
+      ]);
       sec.append(h('div', { class: 'g-afegeix' }, [
         tria,
         h('button', { type: 'button', class: 'mini-boto', onclick: () => triaFitxers(s) }, '+ Imatge o vídeo'),
@@ -353,7 +471,9 @@
   }
   function selecciona(id, desplaca = true) {
     E.seleccio = id;
+    E.avancat = false;
     E.edicio = null;
+    guardaMoment();
     marcaGuio();
     pintaEditor();
     pintaNota();
@@ -376,7 +496,7 @@
   }
 
   // ---------- Editor ----------
-  const AJUSTOS = [['omple', 'A tota la pantalla (retalla les vores)'], ['sencera', 'Sencera, amb franges negres si cal'], ['lamina', 'Petita, enganxada sobre el fons']];
+  const AJUSTOS = [['sencera', "Sencera, a tota l'alçada (no es retalla)"], ['omple', 'Omple tota la pantalla (retalla les vores)'], ['lamina', 'Petita, enganxada sobre el fons']];
   const RELLOTGE = [['', "Com digui l'interruptor del temporitzador"], ['si', 'Sí, sempre'], ['no', 'No, mai']];
   const PREGUNTA = [['text', 'Pregunta', 'area'], ['detall', 'Segona frase, més petita (opcional)', 'area']];
   const CAMPS = {
@@ -391,7 +511,7 @@
     temporitzador: [],
   };
   const AMB_FONS = ['portada', 'pregunta', 'pregunta-temps', 'text', 'llista', 'recollides', 'temporitzador'];
-  const SENSE_RELLOTGE = ['temporitzador', 'pregunta-temps'];
+  const teTemps = (f) => ['temporitzador', 'pregunta-temps'].includes(f.tipus) || teCamp(f, 'temps');
 
   function camp(obj, clau, etiq, tipus, onCanvi, opcions, defecte) {
     if (tipus === 'select') {
@@ -418,6 +538,13 @@
     });
     return h('label', { class: 'camp' }, [h('span', null, etiq), input]);
   }
+  // El que es canvia al costat d'una fitxa lliure que s'està veient surt de seguida, però només allò: el
+  // que s'hagi mogut a l'editor sense enviar, o una nota, no ha d'arribar al públic.
+  function alDirecte(f, canvia) {
+    if (E.directe.id !== f.id || !E.directe.versio) return;
+    canvia(E.directe.versio);
+    guardaMoment();
+  }
   function canviFitxa(f) {
     programaDesa();
     pintaGuio();
@@ -439,8 +566,24 @@
     if (!r) { ed.append(h('p', { class: 'buit' }, 'Tria una fitxa del guió per preparar-la.')); return; }
     const f = r.fitxa;
     const canvi = () => canviFitxa(f);
-    if (DISSENYS.some(([t]) => t === f.tipus)) {
-      ed.append(camp(f, 'tipus', 'Disseny', 'select', () => { canvi(); pintaEditor(); }, DISSENYS));
+    if (f.tipus === 'lliure') {
+      ed.append(h('div', { class: 'editor-botons' }, [
+        h('button', { type: 'button', class: 'boto', onclick: () => EDITOR.obre(f) }, "Obre l'editor"),
+        f.abans && h('button', { type: 'button', class: 'boto', onclick: () => aAutomatica(f) }, 'Torna al disseny automàtic'),
+      ]));
+    } else if (f.tipus !== 'video' || f.bucle) {
+      ed.append(h('div', { class: 'disseny' }, [
+        DISSENYS.some(([t]) => t === f.tipus) && camp(f, 'tipus', 'Disseny', 'select', () => { canvi(); pintaEditor(); }, DISSENYS),
+        h('button', {
+          type: 'button', class: 'boto', title: 'Mou, canvia i afegeix qualsevol cosa de la fitxa. Sempre pots tornar al disseny automàtic.', onclick: () => aLliure(f),
+        }, 'Canvia el disseny a mà'),
+      ]));
+    }
+    if (f.tipus === 'lliure') {
+      for (const e of textsDe(f)) ed.append(camp(e, 'text', { text: 'Text', detall: 'Segona frase', autor: 'Autor o font', peu: 'Peu', titol: 'Títol' }[e.rol] || 'Text', 'area', () => {
+        alDirecte(f, (v) => { const x = (v.elements || []).find((y) => y.id === e.id); if (x) x.text = e.text; });
+        canvi();
+      }));
     }
     for (const [clau, etiq, tipus, opcions] of CAMPS[f.tipus] || []) {
       if (clau.startsWith('s:')) ed.append(camp(E.sessio, clau.slice(2), etiq, tipus, canviSessio));
@@ -449,15 +592,21 @@
     if (AMB_FONS.includes(f.tipus) && TEMA.fons) {
       ed.append(camp(f, 'fons', 'Fons', 'select', canvi, TEMA.fons, (TEMA.fonsPerDefecte || {})[f.tipus] || TEMA.fons[0][0]));
     }
-    if (!SENSE_RELLOTGE.includes(f.tipus)) {
-      ed.append(camp(f, 'rellotge', 'Rellotge petit al racó', 'select', canvi, RELLOTGE));
+    const esFoto = teFig(f);
+    if (esFoto || (AMB_FONS.includes(f.tipus) && f.tipus !== 'portada')) {
+      ed.append(camp(f, 'senseTitol', "Amaga el nom del bloc de dalt a l'esquerra", 'check', canvi));
+    }
+    if (esFoto) ed.append(camp(f, 'sensePeu', 'Amaga el peu («fig.» i el text)', 'check', canvi));
+    if (!teTemps(f)) {
+      ed.append(camp(f, 'rellotge', 'Rellotge petit al racó', 'select', () => { alDirecte(f, (v) => { v.rellotge = f.rellotge; }); canvi(); }, RELLOTGE));
     }
     if (f.media) ed.append(h('p', { class: 'fitxer' }, /^https?:/.test(f.media) ? `Enllaç: ${f.media}` : `Fitxer: media/${f.media}`));
     ed.append(camp(f, 'nota', "Nota per a qui porta l'ordinador (no surt a la pantalla)", 'text', () => canviFitxa(f)));
     ed.append(h('div', { class: 'editor-botons' }, [
       h('button', { type: 'button', class: 'boto', onclick: () => mou(f.id, -1) }, 'Puja'),
       h('button', { type: 'button', class: 'boto', onclick: () => mou(f.id, 1) }, 'Baixa'),
-      h('button', { type: 'button', class: 'boto perill', onclick: () => elimina(f.id) }, 'Elimina'),
+      h('button', { type: 'button', class: 'boto', onclick: () => duplica(f.id) }, 'Duplica'),
+      h('button', { type: 'button', class: 'boto perill', title: 'Tecla Supr', onclick: () => elimina(f.id) }, 'Elimina'),
     ]));
   }
   function editorSeccio(ed) {
@@ -519,7 +668,8 @@
   }
   function elimina(id) {
     const r = troba(id);
-    if (!r || !confirm('Vols treure aquesta fitxa del guió? Si té un fitxer, es queda a la carpeta media.')) return;
+    if (!r) return;
+    apuntaDesfer(`Treta: ${resum(r.fitxa) || etiqueta(r.fitxa)}`, id);
     const ids = totes().map((x) => x.fitxa.id);
     const seg = ids[ids.indexOf(id) + 1] || ids[ids.indexOf(id) - 1] || null;
     r.seccio.fitxes.splice(r.iF, 1);
@@ -527,6 +677,184 @@
     pintaGuio();
     selecciona(seg);
   }
+  function duplica(id) {
+    const r = troba(id);
+    if (!r) return;
+    const { id: _, ...dades } = copia(r.fitxa);
+    afegeix(r.seccio, dades, id, false);
+  }
+  // Desfer (Ctrl+Z o el botó de l'avís): torna cada fitxa al lloc on era abans de treure-la o moure-la.
+  // No toca els textos que s'hagin escrit mentrestant.
+  function apuntaDesfer(text, id) {
+    const r = troba(id);
+    const abans = { fitxa: r.fitxa, seccio: r.seccio, ordre: r.seccio.fitxes.map((f) => f.id) };
+    apuntaPas(text, () => {
+      const ara = troba(id);
+      if (ara) ara.seccio.fitxes.splice(ara.iF, 1);
+      const desti = E.sessio.seccions.includes(abans.seccio) ? abans.seccio : E.sessio.seccions[E.sessio.seccions.length - 1];
+      // Darrere de la fitxa que tenia al davant, si encara hi és.
+      const davant = abans.ordre.slice(0, abans.ordre.indexOf(id)).reverse().find((x) => desti.fitxes.some((f) => f.id === x));
+      desti.fitxes.splice(davant ? desti.fitxes.findIndex((f) => f.id === davant) + 1 : 0, 0, abans.fitxa);
+      programaDesa();
+      pintaGuio();
+      selecciona(id);
+      refresca();
+    });
+  }
+  function apuntaPas(text, pas) {
+    E.desfer.push(pas);
+    if (E.desfer.length > 50) E.desfer.shift();
+    if (E.avisDesfer) E.avisDesfer.remove();
+    const d = h('div', { class: 'avis-c avis-desfer' }, [
+      h('span', null, text.length > 60 ? `${text.slice(0, 60)}…` : text),
+      h('button', { type: 'button', class: 'boto', onclick: () => { d.remove(); desfes(pas); } }, 'Desfés (Ctrl+Z)'),
+    ]);
+    E.avisDesfer = d;
+    $('#avisos').append(d);
+    setTimeout(() => d.remove(), 7000);
+  }
+  function desfes(pas = E.desfer[E.desfer.length - 1]) {
+    if (!pas) return;
+    E.desfer = E.desfer.filter((x) => x !== pas);
+    if (E.avisDesfer) E.avisDesfer.remove();
+    pas();
+  }
+  // Moure una fitxa davant d'una altra (o al final del bloc, si «davant» és null).
+  function mouA(id, seccioId, davant) {
+    const r = troba(id);
+    const s = E.sessio.seccions.find((x) => x.id === seccioId);
+    if (!r || !s || davant === id) return;
+    const seguent = r.seccio.fitxes[r.iF + 1];
+    if (s === r.seccio && (seguent ? seguent.id : null) === davant) return;   // ja hi és
+    apuntaDesfer(`Moguda a ${s.nom}`, id);
+    r.seccio.fitxes.splice(r.iF, 1);
+    const i = davant ? s.fitxes.findIndex((f) => f.id === davant) : -1;
+    s.fitxes.splice(i < 0 ? s.fitxes.length : i, 0, r.fitxa);
+    programaDesa();
+    pintaGuio();
+    selecciona(id, false);
+    refresca();
+  }
+  // ---------- Fitxes lliures ----------
+  // El contingut canvia dins del mateix objecte: els passos per desfer el tenen agafat.
+  function substitueix(f, nova) {
+    for (const k of Object.keys(f)) delete f[k];
+    Object.assign(f, nova);
+    programaDesa();
+    pintaGuio();
+    if (E.seleccio === f.id) selecciona(f.id, false);
+    refresca();
+  }
+  function novaLliure(seccio, disseny = {}) {
+    const elements = copia(disseny.elements || []).map((e) => ({ id: nouId(), ...e }));
+    EDITOR.obre(afegeix(seccio, { tipus: 'lliure', fons: disseny.fons || '', elements }));
+  }
+  // La vista prèvia munta la fitxa automàtica, en mesura les peces i les torna com a elements.
+  const esperen = new Map();
+  async function descompon(id) {
+    const m = await missatge({ id });
+    return new Promise((ok, ko) => {
+      esperen.set(id, ok);
+      setTimeout(() => { if (esperen.get(id) === ok) { esperen.delete(id); ko(new Error('la vista prèvia no respon')); } }, 8000);
+      envia(ifPrep.contentWindow, { ...m, t: 'descompon' });
+    });
+  }
+  async function aLliure(f) {
+    if (esperen.has(f.id)) return;                     // ja s'hi està passant (doble clic)
+    try {
+      const { elements, fons } = await descompon(f.id);
+      if (E.directe.id === f.id) { E.directe.versio = copia(f); guardaMoment(); }
+      const { id, nota, rellotge, ...abans } = copia(f);
+      substitueix(f, { id, tipus: 'lliure', fons, elements: elements.map((e) => ({ id: nouId(), ...e })), nota, rellotge, abans });
+      EDITOR.obre(f);
+    } catch (e) {
+      avis(`No s'ha pogut obrir l'editor: ${e.message}.`, true);
+    }
+  }
+  // Els textos que s'hagin canviat es queden; el que es perd és on era cada cosa.
+  function aAutomatica(f) {
+    const vella = copia(f);
+    const { id, nota, rellotge, abans, elements } = vella;
+    const nova = { id, ...abans, nota, rellotge };
+    for (const e of elements) if (e.rol) nova[e.rol] = e.rol === 'items' ? e.text.split('\n') : e.text;
+    if (E.directe.id === id) { delete E.directe.versio; guardaMoment(); }
+    substitueix(f, nova);
+    apuntaPas('Torna a tenir el disseny automàtic', () => substitueix(f, vella));
+  }
+  EDITOR.munta($('#lliure'), {
+    ctx: (f) => ctxDe({ id: f.id }),
+    mitja: mediaPer,
+    desaFitxer: (file) => desaFitxer(file),
+    lletres: () => E.sessio.lletres || [],
+    async afegeixLletra(nom, file) {
+      const ll = E.sessio.lletres = E.sessio.lletres || [];
+      if (!ll.some((l) => l.nom === nom)) {
+        const media = await desaFitxer(file);
+        if (!media) return null;
+        ll.push({ nom, media });
+        LLENC.registraLletres(await lletresSessio());
+        programaDesa();
+      }
+      return nom;
+    },
+    async bibliotecaSessio() {
+      const noms = [...new Set(totes().flatMap((x) => LLENC.mitjansDe(x.fitxa)))];
+      const peces = await Promise.all(noms.map(async (nom) => ({ nom, media: nom, mena: esVideo(nom) ? 'video' : 'imatge', src: COMU.url(await mediaPer(nom)) })));
+      return { nom: E.sessio.titol, colors: [], lletres: [], grups: peces.length ? [{ nom: 'Imatges i vídeos', peces }] : [] };
+    },
+    temps() {
+      const s = E.temps.actiu ? restant() : segonsDe((troba(EDITOR.fitxa().id) || {}).seccio);
+      return { queda: s, total: E.temps.actiu ? Math.max(E.temps.durada, s) : s, corre: E.temps.actiu };
+    },
+    enPantalla: (f) => (E.directe.id !== f.id ? 'no' : JSON.stringify(E.directe.versio) === JSON.stringify(f) ? 'igual' : 'vella'),
+    canvi() { programaDesa(); pintaGuio(); refresca(); },
+    envia: (f) => { enviaFitxa(f.id); },
+    tanca(f) { selecciona(f.id); },
+    avis: (...a) => avis(...a),
+  });
+
+  // Arrossegar fitxes dins del guió
+  function preparaArrossega(g) {
+    let id = null;
+    let lloc = null;     // { seccio, davant }
+    const neteja = () => { for (const x of g.querySelectorAll('.cau-abans, .cau-despres')) x.classList.remove('cau-abans', 'cau-despres'); };
+    g.addEventListener('dragstart', (e) => {
+      const b = e.target.closest && e.target.closest('.g-fitxa');
+      if (!b) return;
+      id = b.dataset.id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('application/x-fitxa', id);
+    });
+    g.addEventListener('dragover', (e) => {
+      if (!id) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const caixa = g.getBoundingClientRect();      // desplaça el guió a prop de les vores
+      if (e.clientY < caixa.top + 40) g.scrollTop -= 12;
+      else if (e.clientY > caixa.bottom - 40) g.scrollTop += 12;
+      neteja();
+      lloc = null;
+      const sec = e.target.closest('.g-seccio');
+      if (!sec) return;
+      const files = [...sec.querySelectorAll('.g-fitxa')];
+      const sota = files.find((b) => { const r = b.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+      if (sota) sota.classList.add('cau-abans');
+      else (files[files.length - 1] || sec.querySelector('.g-cap')).classList.add('cau-despres');
+      lloc = { seccio: sec.dataset.id, davant: sota ? sota.dataset.id : null };
+    });
+    g.addEventListener('drop', (e) => {
+      if (!id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const [quina, on] = [id, lloc];
+      id = null;
+      neteja();
+      if (on) mouA(quina, on.seccio, on.davant);
+    });
+    g.addEventListener('dragend', () => { id = null; neteja(); });
+  }
+  preparaArrossega($('#guio'));
+
   function nouBloc() {
     const secs = E.sessio.seccions;
     const n = secs.filter(esBloc).length + 1;
@@ -559,11 +887,23 @@
   }
 
   // ---------- Afegir imatges i vídeos ----------
+  // Darrere de la fitxa preparada, si l'ha triada algú. Si la preparada és només la que ve després de
+  // la que hi ha en pantalla, el que és nou va entre totes dues: és el que s'ensenyarà a continuació.
   function seccioDesti() {
-    const r = troba(E.seleccio) || troba(E.directe.id);
+    const r = (E.avancat && troba(E.directe.id)) || troba(E.seleccio) || troba(E.directe.id);
     if (r) return { seccio: r.seccio, despres: r.fitxa.id };
     const secs = E.sessio.seccions;
     return { seccio: secs[secs.length - 1], despres: null };
+  }
+  // On van els fitxers que arriben de fora (enganxats, arrossegats, baixats): a la fitxa oberta a
+  // l'editor o, si no n'hi ha cap, com a fitxes noves del guió. Es decideix quan es demanen, perquè un
+  // vídeo pot trigar un parell de minuts a baixar.
+  function destiFitxers(ev) {
+    const oberta = EDITOR.fitxa();
+    if (!oberta) { const desti = seccioDesti(); return (files) => afegeixFitxers(files, desti); }
+    const punt = ev && EDITOR.punt(ev);
+    const r = troba(oberta.id);
+    return (files) => (EDITOR.fitxa() === oberta ? EDITOR.afegeixFitxers(files, punt) : afegeixFitxers(files, { seccio: r.seccio, despres: oberta.id }));
   }
   let seccioFitxers = null;
   function triaFitxers(s) {
@@ -599,25 +939,43 @@
       v.src = u;
     });
   }
+  const esVideo = (nom) => /\.(mp4|m4v|webm|mov)$/i.test(nom);
+  async function jaDesat(nom, file) {
+    const f = E.media.get(nom) || await E.magatzem.llegeixMedia(nom).catch(() => null);
+    if (!f || f.size !== file.size) return false;
+    // D'un vídeo gran se'n mira el principi i el final: comparar-lo sencer aturaria la taula uns segons.
+    const tros = (x) => (x.size > 8e6 ? new Blob([x.slice(0, 4e6), x.slice(-4e6)]) : x).arrayBuffer();
+    const [a, b] = (await Promise.all([tros(f), tros(file)])).map((x) => new Uint8Array(x));
+    return a.every((v, i) => v === b[i]);
+  }
+  // Copia un fitxer a la sessió i torna amb quin nom s'hi ha desat (null, si no s'ha pogut). El mateix
+  // fitxer dues vegades (un logo que surt a cada fitxa) no es repeteix.
+  async function desaFitxer(file) {
+    let original = file.name || '';
+    if (!original || /^image\.\w+$/.test(original)) {
+      const d = new Date();
+      const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      original = `enganxada-${dosXifres(d.getHours())}${dosXifres(d.getMinutes())}${dosXifres(d.getSeconds())}.${ext}`;
+    }
+    const net = netejaNom(original);
+    if (await jaDesat(net, file)) return net;
+    const nom = await nomLliure(net);
+    try {
+      await E.magatzem.desaMedia(nom, file);
+    } catch (e) {
+      avis(`No s'ha pogut desar ${nom}: ${e.message}`, true);
+      return null;
+    }
+    E.media.set(nom, file);
+    return nom;
+  }
   async function afegeixFitxers(files, desti) {
     let darrera = desti.despres;
     for (const file of files) {
       const tipus = file.type.startsWith('image/') ? 'imatge' : file.type.startsWith('video/') ? 'video' : null;
       if (!tipus) { avis(`${file.name || 'Aquest fitxer'} no és una imatge ni un vídeo.`, true); continue; }
-      let original = file.name || '';
-      if (!original || /^image\.\w+$/.test(original)) {
-        const d = new Date();
-        const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
-        original = `enganxada-${dosXifres(d.getHours())}${dosXifres(d.getMinutes())}${dosXifres(d.getSeconds())}.${ext}`;
-      }
-      const nom = await nomLliure(netejaNom(original));
-      try {
-        await E.magatzem.desaMedia(nom, file);
-      } catch (e) {
-        avis(`No s'ha pogut desar ${nom}: ${e.message}`, true);
-        continue;
-      }
-      E.media.set(nom, file);
+      const nom = await desaFitxer(file);
+      if (!nom) continue;
       const dades = { tipus, media: nom, peu: '' };
       if (tipus === 'video' && (await duradaVideo(file)) < 20) dades.bucle = true;
       darrera = afegeix(desti.seccio, dades, darrera, false).id;
@@ -632,7 +990,7 @@
       avis("Els vídeos de YouTube s'han de baixar abans de la sessió. Arrossega aquí el fitxer del vídeo.", true);
       return;
     }
-    const desti = seccioDesti();
+    const posa = destiFitxers();
     const d = h('div', { class: 'avis-c' }, 'Baixant el vídeo de YouTube… Pot trigar un minut o dos. Pots continuar treballant.');
     $('#avisos').append(d);
     try {
@@ -646,7 +1004,7 @@
       }
       const b = await r.blob();
       const titol = decodeURIComponent(r.headers.get('x-nom') || 'video-youtube') + (ini || fi || /[?&](t|start)=/.test(url) ? '-tros' : '');
-      await afegeixFitxers([new File([b], `${titol}.mp4`, { type: 'video/mp4' })], desti);
+      await posa([new File([b], `${titol}.mp4`, { type: 'video/mp4' })]);
     } catch (e) {
       const msg = e instanceof TypeError ? "no hi ha connexió amb l'ordinador que els baixa (potser està apagat)" : e.message;
       avis(`No s'ha pogut baixar el vídeo: ${msg}. També el pots baixar tu i arrossegar-lo aquí.`, true);
@@ -666,7 +1024,7 @@
   }
   async function afegeixEnllac(url) {
     if (/youtu\.?be/.test(url)) { baixaYoutube(url); return; }
-    const desti = seccioDesti();
+    const posa = destiFitxers();
     try {
       let file = null;
       try {
@@ -679,9 +1037,9 @@
         file = await imatgeDelServidor(url).catch(() => null);
       }
       if (!file) throw new Error();
-      await afegeixFitxers([file], desti);
+      await posa([file]);
     } catch (e) {
-      if (/\.(jpe?g|png|gif|webp|avif|svg)(\?|$)/i.test(url)) {
+      if (!EDITOR.obert() && /\.(jpe?g|png|gif|webp|avif|svg)(\?|$)/i.test(url)) {
         const d = seccioDesti();
         afegeix(d.seccio, { tipus: 'imatge', media: url, peu: '' }, d.despres, false);
         avis("Aquesta imatge es carrega d'internet cada vegada: si cau la wifi, no sortirà.");
@@ -692,9 +1050,10 @@
   }
 
   document.addEventListener('paste', (e) => {
-    if (!E.sessio || editant(e.target)) return;
+    if (!E.sessio) return;
+    if (EDITOR.obert() ? EDITOR.enganxa(e) : editant(e.target)) return;
     const files = [...(e.clipboardData.files || [])];
-    if (files.length) { e.preventDefault(); afegeixFitxers(files, seccioDesti()); return; }
+    if (files.length) { e.preventDefault(); destiFitxers()(files); return; }
     const text = (e.clipboardData.getData('text/plain') || '').trim();
     if (!text) return;
     e.preventDefault();
@@ -723,7 +1082,7 @@
     document.body.classList.remove('arrossegant');
     if (!E.sessio) return;
     const files = [...e.dataTransfer.files];
-    if (files.length) { afegeixFitxers(files, seccioDesti()); return; }
+    if (files.length) { destiFitxers(e)(files); return; }
     const u = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '')
       .split('\n').map((x) => x.trim()).find((x) => /^https?:/.test(x));
     if (u) afegeixEnllac(u);
@@ -769,9 +1128,9 @@
     const L = [`${s.activitat ? s.activitat + '. ' : ''}${s.titol}`, [s.etiqueta, dataLlarga(s.data)].filter(Boolean).join(', '), ''];
     L.push('REGISTRE DE LA CONVERSA', '');
     for (const sec of s.seccions.filter(esBloc)) {
-      const p = sec.fitxes.find((f) => f.tipus === 'pregunta');
+      const p = sec.fitxes.find(esPregunta);
       L.push(sec.nom + (sec.persona ? ` (${sec.persona})` : ''));
-      L.push(`Pregunta inicial: ${p ? [p.text, p.detall].filter(Boolean).join(' ') : ''}`);
+      L.push(`Pregunta inicial: ${p ? textPregunta(p) : ''}`);
       L.push(`Recollit: ${sec.recollida || ''}`, '');
     }
     L.push('PREGUNTES PER ALS EXPERTS', '');
@@ -805,6 +1164,7 @@
 
   // ---------- Barra, avisos, menú ----------
   function pintaBarra() {
+    $('#b-edita-directe').hidden = !E.directe.id;
     $('#activitat').textContent = E.sessio.activitat || TEMA.nom;
     $('#titol-sessio').textContent = E.sessio.titol;
     $('#b-repos').classList.toggle('actiu', E.directe.especial === 'repos');
@@ -831,7 +1191,7 @@
   }
   function obrePantalla() {
     if (E.pantalla && !E.pantalla.closed) { E.pantalla.focus(); return; }
-    const w = window.open('', 'tertulia-pantalla', 'popup,width=960,height=540');
+    const w = window.open('', `${CONFIG.id}-pantalla`, 'popup,width=960,height=540');
     if (!w) {
       avis('El navegador ha bloquejat la finestra nova. Permet les finestres emergents per a aquesta pàgina i torna-ho a provar.', true);
       return;
@@ -862,14 +1222,14 @@
   // Versió web: envia la còpia d'aquest dispositiu (guió i fitxers afegits) a qui munta les sessions.
   async function enviaCanvis() {
     if (E.enviant) return;
-    let nom = localStorage.getItem('tertulia-nom') || '';
+    let nom = localStorage.getItem(`${CONFIG.id}-nom`) || '';
     nom = (prompt('Com et dius? (perquè sàpiguen de qui són aquests canvis)', nom) || '').trim();
     if (!nom) return;
-    localStorage.setItem('tertulia-nom', nom);
-    let dispositiu = localStorage.getItem('tertulia-dispositiu');
+    localStorage.setItem(`${CONFIG.id}-nom`, nom);
+    let dispositiu = localStorage.getItem(`${CONFIG.id}-dispositiu`);
     if (!dispositiu) {
       dispositiu = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      localStorage.setItem('tertulia-dispositiu', dispositiu);
+      localStorage.setItem(`${CONFIG.id}-dispositiu`, dispositiu);
     }
     const b = $('#b-envia-canvis');
     E.enviant = true;
@@ -902,12 +1262,81 @@
   $('#b-repos').addEventListener('click', () => especial('repos'));
   $('#b-negre').addEventListener('click', () => especial('negre'));
   $('#b-envia').addEventListener('click', enviaPreparat);
+  $('#b-edita-directe').addEventListener('click', () => { if (E.directe.id) selecciona(E.directe.id); });
+  // Després de triar amb el ratolí, el focus torna a la taula: si no, Enter i les fletxes anirien al
+  // desplegable i no al guió. Amb el teclat, el focus es queda on és.
+  let ambRatoli = false;
+  addEventListener('pointerdown', () => { ambRatoli = true; }, true);
+  addEventListener('keydown', () => { ambRatoli = false; }, true);
+  document.addEventListener('change', (e) => {
+    if (ambRatoli && e.target.matches('select, input[type=checkbox], input[type=range]')) e.target.blur();
+  });
+  // Pregunta a l'instant: Enter la prepara, Ctrl+Enter l'envia directament.
+  function rapida(envia_) {
+    const ta = $('#r-text');
+    const text = ta.value.trim();
+    if (!text || !E.sessio) { ta.focus(); return; }
+    const d = seccioDesti();
+    afegeix(d.seccio, { tipus: 'pregunta', text, detall: '' }, d.despres, false);
+    ta.value = '';
+    ta.blur();
+    if (envia_) enviaPreparat();
+  }
+  $('#rapida').addEventListener('submit', (e) => { e.preventDefault(); rapida(false); });
+  $('#r-envia').addEventListener('click', () => rapida(true));
+  $('#r-text').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    rapida(e.ctrlKey || e.metaKey);
+  });
   $('#t-marxa').addEventListener('click', marxaTemps);
   $('#t-reinicia').addEventListener('click', reiniciaTemps);
   $('#t-menys').addEventListener('click', () => ajustaTemps(-60));
   $('#t-mes').addEventListener('click', () => ajustaTemps(60));
-  $('#t-visible').addEventListener('change', (e) => { E.temps.visible = e.target.checked; enviaTemps(); });
-  $('#t-auto').addEventListener('change', (e) => { E.temps.auto = e.target.checked; });
+  $('#t-visible').addEventListener('change', (e) => { E.temps.visible = e.target.checked; enviaTemps(); guardaMoment(); });
+  $('#t-digits').addEventListener('click', editaTemps);
+  $('#t-edita').addEventListener('blur', () => acabaEditarTemps(true));
+  $('#t-edita').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') acabaEditarTemps(true);
+    else if (e.key === 'Escape') acabaEditarTemps(false);
+    else return;
+    e.stopPropagation();
+    e.preventDefault();
+  });
+  // Preferències del temporitzador: es recorden en aquest ordinador. Si el temps corre, valen de seguida.
+  const canviaPref = (clau, valor) => {
+    PREF[clau] = valor;
+    desaPref();
+    if (E.temps.enMarxa && clau !== 'auto' && clau !== 'volum') canviTemps();
+  };
+  $('#t-alarma').append(...SONS.ALARMES.map(([v, nom]) => h('option', { value: v }, nom)));
+  $('#t-tictac').checked = PREF.tictac;
+  $('#t-alarma').value = PREF.alarma;
+  $('#t-volum').value = PREF.volum;
+  $('#t-auto').value = PREF.auto;
+  $('#t-sorpresa').checked = PREF.sorpresa;
+  $('#t-cada').value = PREF.cada;
+  $('#t-sorpresa-fila').hidden = !TEMA.sorpresa;
+  $('#t-sorpresa-nom').textContent = TEMA.sorpresa ? TEMA.sorpresa.nom : '';
+  SONS.volum(PREF.volum / 100);
+  $('#t-tictac').addEventListener('change', (e) => canviaPref('tictac', e.target.checked));
+  $('#t-alarma').addEventListener('change', (e) => canviaPref('alarma', e.target.value));
+  $('#t-auto').addEventListener('change', (e) => canviaPref('auto', e.target.value));
+  $('#t-sorpresa').addEventListener('change', (e) => canviaPref('sorpresa', e.target.checked));
+  $('#t-cada').addEventListener('change', (e) => {
+    e.target.value = Math.max(1, Math.round(Number(e.target.value)) || 20);
+    canviaPref('cada', Number(e.target.value));
+  });
+  $('#t-volum').addEventListener('input', (e) => { SONS.volum(e.target.value / 100); canviaPref('volum', Number(e.target.value)); });
+  // Provar un so mentre el temps corre trauria el que hi ha programat: després es torna a programar.
+  const prova = (so) => {
+    if (E.temps.enMarxa) { avis('Atura el temporitzador per provar els sons.', true); return false; }
+    SONS.toca(so);
+    return true;
+  };
+  $('#t-escolta').addEventListener('click', () => prova(PREF.alarma));
+  $('#t-prova').addEventListener('click', () => { if (prova(TEMA.sorpresa.so)) envia(ifPrep.contentWindow, { t: 'sorpresa' }); });
   $('#v-play').addEventListener('click', videoPlayPausa);
   $('#v-enrere').addEventListener('click', () => ordreVideo('salta', { segons: -10 }));
   $('#v-inici').addEventListener('click', () => ordreVideo('inici'));
@@ -915,10 +1344,20 @@
 
   document.addEventListener('keydown', (e) => {
     if (!E.sessio || !$('#inici').hidden) return;
-    if (editant(e.target)) { if (e.key === 'Escape') e.target.blur(); return; }
+    if (EDITOR.obert()) { EDITOR.tecla(e); return; }
+    const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+    if (editant(e.target)) {
+      if (e.key === 'Escape') e.target.blur();
+      // Ctrl+Enter mentre s'escriu una fitxa: a la pantalla sense haver de sortir del camp.
+      else if (ctrl && e.key === 'Enter' && e.target.closest('#editor') && !E.edicio) { e.preventDefault(); e.target.blur(); enviaPreparat(); }
+      return;
+    }
+    if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); desfes(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
+    if (k === 'p') { e.preventDefault(); $('#r-text').focus(); return; }
     const accions = {
+      delete: () => { if (E.seleccio && !E.edicio) elimina(E.seleccio); },
       enter: enviaPreparat, arrowdown: () => mouSeleccio(1), arrowup: () => mouSeleccio(-1),
       r: () => especial('repos'), b: () => especial('negre'), n: () => especial('negre'),
       t: marxaTemps, ' ': videoPlayPausa,
@@ -941,6 +1380,9 @@
     } else if (m.t === 'video-estat') {
       const projector = !!(E.pantalla && !E.pantalla.closed);
       if (!m.mini || (!projector && w === ifDir.contentWindow)) { E.videoEstat = m; pintaVideo(); }
+    } else if (m.t === 'elements') {
+      const ok = esperen.get(m.id);
+      if (ok) { esperen.delete(m.id); ok(m); }
     } else if (m.t === 'avis') {
       avis(m.text, true);
     } else if (m.t === 'activat') {
@@ -959,7 +1401,12 @@
   const pintaHora = () => { const d = new Date(); $('#hora').textContent = `${d.getHours()}:${dosXifres(d.getMinutes())}`; };
   pintaHora();
   setInterval(pintaHora, 5000);
-  setInterval(() => { if (E.sessio) pintaTemps(); }, 250);
+  setInterval(() => {
+    if (!E.sessio) return;
+    vigilaTemps();
+    pintaTemps();
+    if (EDITOR.obert()) EDITOR.pintaTemps();
+  }, 250);
   setInterval(pintaPantalla, 1000);
 
   // ---------- Obrir una sessió ----------
@@ -977,6 +1424,9 @@
       E.seccioActual = null;
       const primera = totes()[0];
       E.seleccio = primera ? primera.fitxa.id : null;
+      E.desfer = [];
+      recuperaMoment();
+      lletresSessio().then(LLENC.registraLletres);
       $('#inici').hidden = true;
       pintaBarra();
       pintaGuio();
@@ -1005,8 +1455,8 @@
 
   $('#b-obre').addEventListener('click', async () => {
     try {
-      const d = await window.showDirectoryPicker({ id: 'tertulia', mode: 'readwrite' });
-      BD.put('tertulia-control', 'carpeta', d).catch(() => {});
+      const d = await window.showDirectoryPicker({ id: CONFIG.id, mode: 'readwrite' });
+      BD.put(`${CONFIG.id}-control`, 'carpeta', d).catch(() => {});
       obre(new MagatzemCarpeta(d));
     } catch (e) {
       if (e.name !== 'AbortError') $('#inici-avis').textContent = `No s'ha pogut obrir la carpeta: ${e.message}`;
@@ -1026,7 +1476,7 @@
     }
     document.querySelectorAll('.nomes-local').forEach((x) => { x.hidden = true; });
     $('#web').hidden = false;
-    const desada = await BD.get('tertulia-control', 'clau-web').catch(() => null);
+    const desada = await BD.get(`${CONFIG.id}-control`, 'clau-web').catch(() => null);
     if (desada && (await llistaSessions(desada))) return true;
     $('#web-codi').hidden = false;
     $('#web-input').focus();
@@ -1055,13 +1505,16 @@
     if (!clau) { $('#web-error').textContent = 'Aquest codi no és correcte.'; return; }
     $('#web-error').textContent = '';
     $('#web-input').value = '';
-    if ($('#web-recorda').checked) await BD.put('tertulia-control', 'clau-web', clau).catch(() => {});
+    if ($('#web-recorda').checked) await BD.put(`${CONFIG.id}-control`, 'clau-web', clau).catch(() => {});
     if (!(await llistaSessions(clau))) $('#web-error').textContent = "No s'han pogut baixar les sessions. Mira la connexió.";
   });
   $('#web-surt').addEventListener('click', async () => {
-    await BD.put('tertulia-control', 'clau-web', null).catch(() => {});
+    await BD.put(`${CONFIG.id}-control`, 'clau-web', null).catch(() => {});
     location.reload();
   });
+
+  $('#inici-titol').textContent = TEMA.nom;
+  if (TEMA.inici) { $('#inici-imatge').src = CONFIG.ruta + TEMA.inici; $('#inici-imatge').hidden = false; }
 
   (async () => {
     const p = new URLSearchParams(location.search);
@@ -1075,7 +1528,7 @@
       $('#inici-avis').textContent = 'Aquest navegador no pot obrir carpetes. Fes servir Chrome o Edge, o treballa sense carpeta.';
     }
     try {
-      const d = await BD.get('tertulia-control', 'carpeta');
+      const d = await BD.get(`${CONFIG.id}-control`, 'carpeta');
       if (!d) return;
       const b = $('#b-repren');
       b.hidden = false;

@@ -1,0 +1,89 @@
+/* Editor de fitxes lliures: ocupa tota la taula menys la barra de dalt, que es queda amb Repòs i Negre. */
+.lliure {
+  position: fixed; left: 0; right: 0; top: var(--barra); bottom: 0; z-index: 30; background: var(--fons);
+  display: grid; grid-template: auto minmax(0, 1fr) / 236px minmax(0, 1fr) 268px;
+}
+.ll-cap {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 8px 16px;
+  background: var(--preparat); border-bottom: 2px solid var(--tinta);
+}
+.ll-cap .boto:disabled { opacity: .45; pointer-events: none; }
+.ll-temps { margin-left: 12px; font-size: 20px; font-weight: 800; }
+.ll-temps .viu-digits.poc { color: var(--viu) !important; }
+.ll-estat { margin-left: auto; font-weight: 700; }
+.ll-estat + .boto { margin-left: 8px; }
+
+.ll-esquerra, .ll-dreta { background: var(--paper); overflow-y: auto; padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+.ll-esquerra { border-right: 2px solid var(--tinta); }
+.ll-dreta { border-left: 2px solid var(--tinta); }
+.lliure h2 { margin: 12px 0 0; font-size: 14px; font-weight: 800; }
+.lliure h3 { margin: 8px 0 0; font-size: 12px; font-weight: 700; color: var(--gris); }
+.lliure p { margin: 0; }
+.lliure select, .lliure input[type=number] { padding: 4px 6px; background: var(--paper); border: 1px solid var(--tinta); min-width: 0; }
+.ll-esquerra > select { width: 100%; }
+.ll-posar { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.ll-posar .boto { min-height: 32px; padding: 4px 8px; text-align: left; }
+.ll-biblioteca { display: flex; flex-direction: column; gap: 6px; }
+.ll-peces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* Fons gris: hi ha retalls blancs i retalls negres, i s'han de veure tots. */
+.ll-peca { aspect-ratio: 1; padding: 5px; background: #B9C2C4; border: 1px solid transparent; cursor: grab; }
+.ll-peca:hover { border-color: var(--tinta); }
+.ll-peca img, .ll-peca video { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+
+/* El llenç, tan gran com hi càpiga */
+.ll-taulell { container-type: size; display: grid; place-items: center; overflow: hidden; touch-action: none; user-select: none; }
+.ll-full { position: relative; width: min(100cqw - 44px, (100cqh - 72px) * 16 / 9); aspect-ratio: 16 / 9; }
+.ll-full .llenc { width: 100%; height: 100%; overflow: hidden; font-family: var(--p-font-text); }
+.ll-full .e { cursor: move; }
+.ll-full .e.fix { pointer-events: none; }
+.ll-full .escrivint { cursor: text; user-select: text; outline: none; }
+.ll-capa { position: absolute; inset: 0; pointer-events: none; }
+.ll-sel { position: absolute; outline: 2px solid var(--viu); }
+.ll-sel.fix { outline-style: dashed; }
+.ll-nansa { position: absolute; width: 12px; height: 12px; margin: -6px; background: var(--paper); border: 2px solid var(--viu); pointer-events: auto; }
+.ll-nansa::after { content: ''; position: absolute; inset: -8px; }          /* més lloc per encertar-la */
+.n-no, .n-n, .n-ne { top: 0; } .n-so, .n-s, .n-se { top: 100%; } .n-e, .n-o { top: 50%; }
+.n-no, .n-o, .n-so { left: 0; } .n-ne, .n-e, .n-se { left: 100%; } .n-n, .n-s { left: 50%; }
+.n-no, .n-se { cursor: nwse-resize; } .n-ne, .n-so { cursor: nesw-resize; } .n-n, .n-s { cursor: ns-resize; } .n-e, .n-o { cursor: ew-resize; }
+.n-gir { left: 50%; top: -26px; border-radius: 50%; cursor: grab; }
+.ll-guia { position: absolute; background: var(--viu); }
+.ll-guia.x { top: -12px; bottom: -12px; width: 1px; } .ll-guia.y { left: -12px; right: -12px; height: 1px; }
+.ll-marquesina { position: absolute; border: 1px solid var(--tinta); background: color-mix(in srgb, var(--preparat) 25%, transparent); }
+.enquadrant .ll-sel { outline-style: dashed; } .enquadrant .ll-nansa { display: none; } .enquadrant .e { cursor: grab; }
+
+/* Propietats */
+.ll-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.ll-nom { width: 84px; flex: none; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.ll-fila > select, .ll-fila > input { flex: 1; }
+.ll-grup { display: flex; flex-wrap: wrap; gap: 4px; }
+.ll-icona { display: block; width: 16px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.ll-colors { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.ll-color { width: 24px; height: 24px; padding: 0; background: var(--c); border: 1px solid var(--tinta); cursor: pointer; }
+.ll-color.actiu { outline: 3px solid var(--tinta); outline-offset: 1px; }
+.ll-color.cap { background: linear-gradient(to top right, transparent 46%, var(--viu) 46% 54%, transparent 54%); }
+.ll-altre { position: relative; height: 24px; padding: 0 6px; border: 1px solid var(--tinta); font-size: 12px; font-weight: 600; line-height: 22px; cursor: pointer; }
+.ll-altre:hover { background: var(--tinta); color: var(--paper); }
+.ll-altre:focus-within { outline: 3px solid var(--preparat); outline-offset: 2px; }
+.ll-altre input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ll-camp { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 10px; background: var(--fons); }
+.ll-camp.avisa { background: var(--nota); }
+.ll-avis { padding: 6px 10px; background: var(--nota); font-weight: 600; font-size: 13px; }
+.ll-quants { font-weight: 800; }
+.ll-buit { color: var(--gris); font-size: 13px; }
+.lliure .perill:hover { background: var(--viu); border-color: var(--viu); }
+.ll-llista { list-style: none; margin: 0; padding: 0; }
+.ll-llista button {
+  display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 8px; border: 0;
+  background: none; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.ll-llista span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.ll-llista button:hover { background: #F0F4F5; }
+.ll-llista .actiu { background: var(--preparat-clar); font-weight: 600; }
+.ll-fix { color: var(--gris); font-size: 12px; }
+
+@media (max-width: 1000px) {
+  .lliure { top: 0; grid-template: auto 62vw auto / minmax(0, 1fr); overflow-y: auto; }
+  .ll-cap { flex-wrap: wrap; }
+  .ll-taulell { grid-row: 2; }
+  .ll-esquerra, .ll-dreta { border: 0; border-top: 2px solid var(--tinta); overflow: visible; }
+}

@@ -74,7 +74,7 @@ class MagatzemCarpeta {
 }
 
 class MagatzemNavegador {
-  constructor() { this.nom = 'aquest navegador'; this.tipus = 'navegador'; this.bd = 'tertulia-sessio'; }
+  constructor() { this.nom = 'aquest navegador'; this.tipus = 'navegador'; this.bd = `${CONFIG.id}-sessio`; }
   llegeixSessio() { return BD.get(this.bd, 'sessio'); }
   desaSessio(s) { return BD.put(this.bd, 'sessio', JSON.parse(JSON.stringify(s))); }
   escriu(nom, contingut) { return BD.put(this.bd, 'text/' + nom, contingut); }
@@ -120,7 +120,7 @@ class MagatzemXifrat {
     this.publicada = null;
     this.nom = info.titol;
     this.tipus = 'web';
-    this.bd = 'tertulia-web';
+    this.bd = `${CONFIG.id}-web`;
     this.prefix = `${info.id}/`;
     this.mediaPublicada = {};
   }
@@ -217,7 +217,7 @@ class MagatzemXifrat {
   // pàgina mateixa: no cal esperar que sw.js ja controli la pàgina. Torna quants no s'han pogut desar.
   async precarrega(progres) {
     if (!('caches' in window)) return -1;
-    const cache = await caches.open('tertulia-v1');
+    const cache = await caches.open(`${CONFIG.id}-v1`);
     let app = [];
     try { app = await (await fetch('app-fitxers.json', { cache: 'no-cache' })).json(); } catch (e) { /* sense llista */ }
     const fitxers = [...app, this.info.fitxer, 'd/index.bin', ...Object.values(this.mediaPublicada).map((m) => m.f)];

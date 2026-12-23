@@ -10,8 +10,8 @@
   const rellotge = document.getElementById('rellotge');
   const avis = document.getElementById('avis');
   const R = CONFIG.ruta;
-  const urls = new Map();       // clau del fitxer -> URL local (blob:)
-  let actual = null;            // { fitxa, ctx, capa }
+  const { url } = COMU;
+  let actual = null;            // { fitxa, ctx, capa, clau }
   let temps = null;             // estat del temporitzador que envia la taula
   let video = null;             // vídeo de la capa actual
   let activat = false;          // algú ha fet clic aquí: el navegador ja deixa sonar els vídeos
@@ -30,13 +30,9 @@
     return e;
   }
 
-  function url(media) {
-    if (!media) return '';
-    if (media.url) return media.url;
-    let u = urls.get(media.clau);
-    if (!u) { u = URL.createObjectURL(media.blob); urls.set(media.clau, u); }
-    return u;
-  }
+  // Cada peça d'un disseny automàtic diu quin element seria en una fitxa lliure: la mida i el lloc es
+  // mesuren tal com es veuen (mira «descompon»), i així no cal repetir enlloc el que ja diu el CSS.
+  function marca(node, element) { node._el = element; return node; }
 
   function decora(capa, tipus, idx) {
     const variants = (TEMA.decoracions || {})[tipus];
@@ -46,14 +42,16 @@
       i.src = R + d.img;
       i.alt = '';
       i.style.cssText = d.css;
-      capa.append(i);
+      capa.append(marca(i, { mena: 'imatge', peca: d.img }));
     }
   }
 
-  function franja(capa, ctx) {
+  function franja(capa, ctx, fitxa) {
+    if (fitxa.senseTitol) return;
     const f = el('header', 'franja');
-    if (ctx.seccio && ctx.seccio.nom) f.append(el('span', 'franja-seccio', ctx.seccio.nom));
-    f.append(el('span', 'franja-titol', ctx.sessio.titol));
+    const farcit = capa.classList.contains('foto') ? { farcit: 'fons' } : {};
+    if (ctx.seccio && ctx.seccio.nom) f.append(marca(el('span', 'franja-seccio', ctx.seccio.nom), { mena: 'text', camp: 'bloc', color: 'titol', auto: true, ...farcit }));
+    f.append(marca(el('span', 'franja-titol', ctx.sessio.titol), { mena: 'text', camp: 'titol', auto: true, ...farcit }));
     capa.append(f);
   }
 
@@ -67,34 +65,37 @@
     media.addEventListener(media.tagName === 'IMG' ? 'load' : 'loadedmetadata', fes);
   }
 
-  // Imatges i vídeos en bucle. "omple": tota la pantalla (retalla les vores); "sencera": tota la
-  // imatge, amb franges negres si cal; "lamina": petita, enganxada sobre el fons, com un cartell.
+  // Imatges i vídeos en bucle. "sencera" (si no es diu res): tota la imatge, amb franges negres si
+  // cal; "omple": tota la pantalla (retalla les vores); "lamina": petita, enganxada sobre el fons.
   function foto(f, ctx, capa, media) {
-    const ajust = f.ajust || 'omple';
+    marca(media, { mena: f.tipus, media: f.media });
+    const ajust = f.ajust || 'sencera';
     if (ajust === 'lamina') {
-      franja(capa, ctx);
+      franja(capa, ctx, f);
       decora(capa, 'imatge', 0);
       const fig = el('figure', 'placa');
       ajusta(media);
-      fig.append(media, peu(ctx.fig, f.peu));
+      fig.append(media);
+      if (!f.sensePeu) fig.append(peu(ctx.fig, f.peu));
       capa.append(fig);
       return;
     }
     capa.classList.add('foto', ajust === 'sencera' ? 'foto-sencera' : 'foto-omple');
     media.classList.add('foto-media');
     capa.append(media);
-    franja(capa, ctx);
-    if (ctx.fig || f.peu) {
+    franja(capa, ctx, f);
+    if ((ctx.fig || f.peu) && !f.sensePeu) {
       const p = peu(ctx.fig, f.peu);
       p.classList.add('peu-sobre');
+      for (const x of p.children) x._el.farcit = 'fons';
       capa.append(p);
     }
   }
 
   function peu(fig, text) {
     const c = el('figcaption', 'peu');
-    if (fig) c.append(el('span', 'peu-fig', `fig. ${fig}`));
-    if (text) c.append(el('span', 'peu-text', text));
+    if (fig) c.append(marca(el('span', 'peu-fig', `fig. ${fig}`), { mena: 'text', lletra: 'peu', camp: 'fig', auto: true }));
+    if (text) c.append(marca(el('span', 'peu-text', text), { mena: 'text', lletra: 'peu', text, rol: 'peu', auto: true }));
     return c;
   }
 
@@ -125,17 +126,17 @@
     portada(f, ctx, capa) {
       decora(capa, 'portada', 0);
       const z = el('div', 'portada');
-      z.append(el('h1', 'portada-titol', ctx.sessio.titol));
-      if (ctx.sessio.activitat) z.append(el('p', 'portada-activitat', ctx.sessio.activitat));
+      z.append(marca(el('h1', 'portada-titol', ctx.sessio.titol), { mena: 'text', lletra: 'titol', camp: 'titol' }));
+      if (ctx.sessio.activitat) z.append(marca(el('p', 'portada-activitat', ctx.sessio.activitat), { mena: 'text', camp: 'activitat' }));
       const linia = [ctx.sessio.etiqueta, ctx.sessio.dataLlarga].filter(Boolean).join(', ');
-      if (linia) z.append(el('p', 'portada-data', linia));
+      if (linia) z.append(marca(el('p', 'portada-data', linia), { mena: 'text', camp: 'data' }));
       capa.append(z);
       const logos = el('div', 'logos');
       for (const l of TEMA.logos || []) {
         const i = el('img');
         i.src = R + l;
         i.alt = '';
-        logos.append(i);
+        logos.append(marca(i, { mena: 'imatge', peca: l }));
       }
       capa.append(logos);
     },
@@ -143,13 +144,13 @@
     negre() {},
 
     pregunta(f, ctx, capa) {
-      franja(capa, ctx);
+      franja(capa, ctx, f);
       decora(capa, 'pregunta', ctx.seccio && ctx.seccio.idxBloc);
       const z = el('div', 'pregunta-zona');
       // Una pregunta buida només es veu a la vista prèvia de la taula, mai al projector.
       const p = el('h1', 'pregunta' + (f.text ? '' : ' buida'), f.text || (mini ? 'Pregunta per escriure' : ''));
-      z.append(p);
-      if (f.detall) z.append(el('p', 'pregunta-detall', f.detall));
+      z.append(marca(p, { mena: 'text', lletra: 'titol', text: f.text || '', rol: 'text' }));
+      if (f.detall) z.append(marca(el('p', 'pregunta-detall', f.detall), { mena: 'text', text: f.detall, rol: 'detall' }));
       capa.append(z);
       capa._encaixa = () => encaixa(z, p, midaPregunta(f.text), 2.6);
     },
@@ -182,89 +183,169 @@
     },
 
     llista(f, ctx, capa) {
-      franja(capa, ctx);
+      franja(capa, ctx, f);
       decora(capa, 'llista', 0);
       const z = el('div', 'llista-zona');
-      if (f.titol) z.append(el('h1', 'llista-titol', f.titol));
+      if (f.titol) z.append(marca(el('h1', 'llista-titol', f.titol), { mena: 'text', lletra: 'titol', text: f.titol, rol: 'titol' }));
       const ol = el('ol', 'llista-items');
       const items = (f.items || []).filter((x) => x.trim());
       for (const it of items) ol.append(el('li', null, it));
       if (items.length > 4) ol.classList.add('dues-columnes');
-      z.append(ol);
+      z.append(marca(ol, { mena: 'text', llista: 'numeros', columnes: items.length > 4 ? 2 : undefined, text: items.join('\n'), rol: 'items' }));
       capa.append(z);
     },
 
     text(f, ctx, capa) {
-      franja(capa, ctx);
+      franja(capa, ctx, f);
       decora(capa, 'text', 0);
       const z = el('blockquote', 'cita');
       const p = el('p', 'cita-text', f.text || '');
-      z.append(p);
-      if (f.autor) z.append(el('p', 'cita-autor', f.autor));
+      z.append(marca(p, { mena: 'text', text: f.text || '', rol: 'text' }));
+      if (f.autor) z.append(marca(el('p', 'cita-autor', f.autor), { mena: 'text', lletra: 'peu', text: f.autor, rol: 'autor' }));
       capa.append(z);
       capa._encaixa = () => encaixa(z, p, 4, 2.2);
     },
 
     recollides(f, ctx, capa) {
-      franja(capa, ctx);
+      franja(capa, ctx, f);
       decora(capa, 'recollides', 0);
       const z = el('div', 'recollides-zona');
-      z.append(el('h1', 'recollides-titol', f.titol || TEMA.textos.recollides));
+      const titol = f.titol || TEMA.textos.recollides;
+      z.append(marca(el('h1', 'recollides-titol', titol), { mena: 'text', lletra: 'titol', text: titol, rol: f.titol ? 'titol' : undefined }));
       const preguntes = ctx.preguntes || [];
       if (preguntes.length) {
         const ol = el('ol', 'recollides-items');
         for (const q of preguntes) ol.append(el('li', null, q));
-        z.append(ol);
+        z.append(marca(ol, { mena: 'text', camp: 'preguntes', llista: 'numeros' }));
       } else {
-        z.append(el('p', 'buit', 'Aquí apareixeran les preguntes que recollim de cada bloc.'));
+        z.append(marca(el('p', 'buit', 'Aquí apareixeran les preguntes que recollim de cada bloc.'), { mena: 'text', camp: 'preguntes', llista: 'numeros' }));
       }
       capa.append(z);
     },
 
     temporitzador(f, ctx, capa) {
-      franja(capa, ctx);
+      franja(capa, ctx, f);
       decora(capa, 'temporitzador', 0);
-      capa.append(el('div', 'temps-gran'));
+      capa.append(marca(el('div', 'temps-gran viu-digits'), { mena: 'text', camp: 'temps', pes: 800 }));
     },
 
     // La pregunta i, a sota, el temps que queda en gran amb un regle que es va buidant.
     'pregunta-temps'(f, ctx, capa) {
-      franja(capa, ctx);
+      franja(capa, ctx, f);
       decora(capa, 'pregunta-temps', ctx.seccio && ctx.seccio.idxBloc);
       const z = el('div', 'pt-zona');
       const p = el('h1', 'pt-pregunta', f.text || (mini ? 'Pregunta per escriure' : ''));
-      z.append(p);
-      if (f.detall) z.append(el('p', 'pt-detall', f.detall));
+      z.append(marca(p, { mena: 'text', lletra: 'titol', text: f.text || '', rol: 'text' }));
+      if (f.detall) z.append(marca(el('p', 'pt-detall', f.detall), { mena: 'text', text: f.detall, rol: 'detall' }));
       capa.append(z);
       const t = el('div', 'pt-temps');
-      const dig = el('div', 'pt-digits');
-      const regle = el('div', 'pt-regle');
-      const ple = el('div', 'pt-ple');
-      regle.append(ple);
-      t.append(dig, regle);
+      const regle = marca(el('div', 'pt-regle viu-regle'), { mena: 'forma', forma: 'regle', gruix: 0.3 });
+      regle.append(el('div', 'viu-ple'));
+      t.append(marca(el('div', 'pt-digits viu-digits'), { mena: 'text', camp: 'temps', pes: 800 }), regle);
       capa.append(t);
-      const durada = ((ctx.seccio && ctx.seccio.durada) || 15) * 60;
-      capa._pt = { dig, ple, regle, durada, seccioId: ctx.seccio && ctx.seccio.id };
       capa._encaixa = () => encaixa(z, p, Math.min(4.6, midaPregunta(f.text) * 0.8), 2.4);
+    },
+
+    // Fitxa lliure: cada element on l'ha posat qui l'ha fet (mira llenc.js).
+    lliure(f, ctx, capa) {
+      const llenc = el('div', 'llenc');
+      capa.append(llenc);
+      LLENC.dibuixa(llenc, f.elements || [], { ctx, media: (nom) => url(ctx.mitjans[nom]), peca: (cami) => R + cami, buits: mini });
     },
   };
 
   function atura(capa) {
-    const v = capa.querySelector('video');
-    if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+    for (const v of capa.querySelectorAll('video')) { v.pause(); v.removeAttribute('src'); v.load(); }
     capa.remove();
   }
 
-  function fonsDe(fitxa) {
-    const f = fitxa.fons || (TEMA.fonsPerDefecte || {})[fitxa.tipus];
-    return f ? `fons-${f}` : '';
+  const fonsDe = (fitxa) => fitxa.fons || (TEMA.fonsPerDefecte || {})[fitxa.tipus] || '';
+  function munta(fitxa, ctx) {
+    const capa = el('section', `capa tipus-${fitxa.tipus}`);
+    LLENC.registraLletres(ctx.lletres);
+    LLENC.posaFons(capa, fonsDe(fitxa));
+    (construeix[fitxa.tipus] || construeix.negre)(fitxa, ctx, capa);
+    return capa;
+  }
+
+  // Passa una fitxa automàtica a elements solts: la munta sense que es vegi, mesura cada peça marcada i
+  // torna els elements que la deixen igual.
+  async function descompon({ fitxa, ctx }) {
+    const capa = munta(fitxa, ctx);
+    capa.style.visibility = 'hidden';
+    document.body.append(capa);
+    LLENC.pintaTemps(capa, { queda: 0, total: 60, corre: false });
+    const llest = (m) => new Promise((ok) => {
+      if (m.naturalWidth || m.videoWidth) { ok(); return; }
+      for (const t of ['load', 'loadedmetadata', 'error']) m.addEventListener(t, ok, { once: true });
+      setTimeout(ok, 3000);
+    });
+    await Promise.all([...capa.querySelectorAll('img, video')].map(llest));
+    if (capa._encaixa) capa._encaixa();
+    await document.fonts.ready;
+    if (capa._encaixa) capa._encaixa();
+    const u = (px) => Math.round((px / innerWidth) * 100 * 100) / 100;
+    const hex = (rgb) => '#' + rgb.match(/\d+/g).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('').toUpperCase();
+    const esFoto = capa.classList.contains('foto');
+    const elements = [];
+    for (const n of capa.querySelectorAll('*')) {
+      if (!n._el || !n.getClientRects().length) continue;
+      const { auto, ...e } = n._el;
+      const cs = getComputedStyle(n);
+      const c = n.getBoundingClientRect();
+      let caixa = { x: c.left, y: c.top, w: c.width, h: c.height };
+      if (e.mena === 'text') {
+        const l = LLENC.lletra(e.lletra = e.lletra || 'text');
+        const mida = parseFloat(cs.fontSize);
+        e.mida = u(mida);
+        if (Number(cs.fontWeight) !== l.pes && !e.pes) e.pes = Number(cs.fontWeight);
+        if (cs.textWrap === 'balance' && !l.equilibrat) e.equilibrat = true;
+        if (esFoto) {      // el fons passa a ser negre: els colors del rètol es queden com es veuen
+          e.color = hex(cs.color);
+          if (e.farcit) e.farcit = getComputedStyle(capa).getPropertyValue('--p-fons').trim();
+        }
+        const inter = Math.round((parseFloat(cs.lineHeight) / mida) * 100) / 100;
+        if (e.camp === 'temps') {
+          const [a, b] = [n.firstElementChild, n.lastElementChild].map((x) => x.getBoundingClientRect());
+          caixa = { x: a.left, y: (a.top + a.bottom - mida) / 2, w: b.right - a.left };
+        } else if (inter && inter !== l.interlinia) e.interlinia = inter;
+        delete caixa.h;
+        if (auto || e.camp === 'temps') delete caixa.w;
+        if (e.farcit) { caixa.x -= mida * 0.5; caixa.y -= mida * 0.28; }
+      } else if (e.mena !== 'forma') {
+        const [mw, mh] = [n.naturalWidth || n.videoWidth, n.naturalHeight || n.videoHeight];
+        if (cs.objectFit === 'contain' && mw && mh) {   // només el tros on hi ha imatge
+          const k = Math.min(c.width / mw, c.height / mh);
+          caixa = { x: c.left + (c.width - mw * k) / 2, y: c.top + (c.height - mh * k) / 2, w: mw * k, h: mh * k };
+        }
+        const vora = parseFloat(cs.borderTopWidth);
+        if (vora) Object.assign(e, { vora: 'vora', gruix: u(vora) });
+      }
+      for (const k of Object.keys(caixa)) caixa[k] = u(caixa[k]);
+      elements.push({ ...e, ...caixa });
+    }
+    // El que el tema hi afegeix amb CSS (la fletxa dels cartells)
+    const mes = getComputedStyle(capa, '::after');
+    if (/^".+"$/.test(mes.content)) {
+      elements.push({
+        mena: 'text', lletra: 'text', text: mes.content.slice(1, -1), mida: u(parseFloat(mes.fontSize)),
+        pes: Number(mes.fontWeight), interlinia: 1, x: u(parseFloat(mes.left)), y: u(parseFloat(mes.top)),
+      });
+    }
+    const fons = esFoto ? '#000000' : fonsDe(fitxa);
+    atura(capa);
+    // Les imatges, sota dels textos, com a la fitxa automàtica.
+    elements.sort((a, b) => (a.mena === 'text') - (b.mena === 'text'));
+    return { elements, fons };
   }
 
   // Canvi de pantalla: la vella s'esvaeix i després apareix la nova. Mai es veuen les dues alhora.
   function mostra(msg) {
     const { fitxa, ctx } = msg;
-    const capa = el('section', `capa tipus-${fitxa.tipus} ${fonsDe(fitxa)}`.trim());
-    (construeix[fitxa.tipus] || construeix.negre)(fitxa, ctx, capa);
+    const clau = JSON.stringify([fitxa, { ...ctx, reproduir: 0 }], (k, v) => (k === 'blob' ? undefined : v));
+    if (msg.transicio === false && actual && actual.clau === clau) return;   // ja es veu així
+    if (msg.transicio !== false) treuSorpresa();   // enviar una altra cosa la treu; editar, no
+    const capa = munta(fitxa, ctx);
     const velles = [...escena.children];
     const directe = mini || msg.transicio === false;
     if (!directe) capa.classList.add('entra');
@@ -283,9 +364,9 @@
         if (!capa.classList.contains('surt')) capa.classList.remove('entra');
       }, 200);
     }
-    rellotge.className = fonsDe(fitxa);
+    LLENC.posaFons(rellotge, fonsDe(fitxa));
     video = capa._video || null;
-    actual = { fitxa, ctx, capa };
+    actual = { fitxa, ctx, capa, clau };
     pintaRellotge();
   }
 
@@ -294,39 +375,45 @@
     if (!temps) return 0;
     return temps.enMarxa ? (temps.finsA - Date.now()) / 1000 : temps.restant;
   }
-  function format(s) {
-    s = Math.max(0, Math.ceil(s));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  // La sorpresa del final del temps (la dibuixa el tema). Surt un cop per a cada final; si ja fa uns
+  // segons que s'ha acabat (la pantalla s'acaba d'obrir), ja no toca.
+  let feta = null;
+  let treuSorpresa = () => {};
+  function mostraSorpresa() {
+    treuSorpresa();
+    const s = TEMA.sorpresa;
+    if (!s || !s.dibuixa) return;
+    const caixa = el('div', 'sorpresa');
+    document.body.append(caixa);
+    const para = s.dibuixa(caixa);
+    const surt = setTimeout(() => caixa.classList.add('surt'), s.durada * 1000 - 600);
+    const fi = setTimeout(() => treuSorpresa(), s.durada * 1000);
+    treuSorpresa = () => { clearTimeout(surt); clearTimeout(fi); para(); caixa.remove(); treuSorpresa = () => {}; };
+  }
+  function miraSorpresa() {
+    if (!temps || !temps.sorpresa || !(temps.acabat || temps.enMarxa)) return;
+    const fa = Date.now() - temps.finsA;
+    if (fa < 0 || fa > 5000 || feta === temps.finsA) return;
+    feta = temps.finsA;
+    mostraSorpresa();
   }
   function pintaRellotge() {
+    miraSorpresa();
+    if (!actual) return;
+    const corre = !!(temps && temps.actiu);
     const s = restant();
-    const txt = format(s);
-    const gran = actual && actual.capa.querySelector('.temps-gran');
-    if (gran) {
-      gran.textContent = txt;
-      gran.classList.toggle('poc', s < 60);
-    }
-    const pt = actual && actual.capa._pt;
-    if (pt) {
-      const meu = temps && temps.actiu && temps.seccioId === pt.seccioId;
-      const queda = meu ? s : pt.durada;
-      const total = meu ? temps.durada : pt.durada;
-      pt.dig.textContent = format(queda);
-      pt.dig.classList.toggle('poc', meu && queda < 60);
-      pt.regle.style.setProperty('--minuts', Math.max(1, Math.round(total / 60)));
-      pt.ple.style.width = `${Math.max(0, Math.min(1, queda / total)) * 100}%`;
-    }
+    const delBloc = ((actual.ctx.seccio && actual.ctx.seccio.durada) || 15) * 60;
+    LLENC.pintaTemps(actual.capa, {
+      queda: corre ? s : delBloc, total: corre ? Math.max(temps.durada, s) : delBloc, corre,
+    });
     // Rellotge del racó: el decideix l'interruptor general, però cada fitxa el pot forçar (sí/no).
-    const tipus = actual && actual.fitxa.tipus;
-    const forca = actual && actual.fitxa.rellotge;
-    const cinema = actual && actual.capa.classList.contains('cinema');
-    const mai = ['negre', 'temporitzador', 'pregunta-temps'].includes(tipus) || cinema;
-    const perDefecte = !!(temps && temps.visible) && tipus !== 'portada';
-    const visible = !!(temps && temps.actiu) && !mai && (forca === 'si' || (forca !== 'no' && perDefecte));
+    const { tipus, rellotge: forca } = actual.fitxa;
+    const mai = tipus === 'negre' || actual.capa.classList.contains('cinema') || !!actual.capa.querySelector('.viu-digits');
+    const perDefecte = !!(temps && temps.visible) && (actual.fitxa.abans || actual.fitxa).tipus !== 'portada';
+    const visible = corre && !mai && (forca === 'si' || (forca !== 'no' && perDefecte));
     rellotge.hidden = !visible;
     if (visible) {
-      rellotge.textContent = txt;
-      rellotge.classList.toggle('poc', s < 60 && s > 0);
+      LLENC.pintaTemps(rellotge, { queda: s, total: temps.durada, corre });
       rellotge.classList.toggle('fi', s <= 0);
     }
   }
@@ -351,7 +438,7 @@
     });
   }, 500);
 
-  addEventListener('message', (e) => {
+  addEventListener('message', async (e) => {
     if (!delMateixLloc(e)) return;
     const m = e.data || {};
     if (m.t === 'ping') {           // la taula s'ha recarregat i ens torna a buscar
@@ -363,6 +450,8 @@
     if (m.t === 'mostra') mostra(m);
     else if (m.t === 'temps') { temps = m.temps; pintaRellotge(); }
     else if (m.t === 'video') ordreVideo(m);
+    else if (m.t === 'sorpresa') mostraSorpresa();
+    else if (m.t === 'descompon') parla({ t: 'elements', id: m.fitxa.id, ...(await descompon(m)) });
   });
 
   // Projector: avís fins que és a pantalla completa, so i cursor
@@ -386,6 +475,12 @@
       clearTimeout(quiet);
       quiet = setTimeout(() => document.body.classList.add('sense-cursor'), 2000);
     });
+  }
+
+  if (TEMA.sorpresa) {
+    const s = el('script');
+    s.src = R + TEMA.sorpresa.fitxer;
+    document.head.append(s);
   }
 
   parla({ t: 'hola', mini });
