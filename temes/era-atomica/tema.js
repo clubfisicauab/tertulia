@@ -12,6 +12,17 @@ window.TEMA = {
     recollides: 'Què volem preguntar als experts?',
   },
 
+  // La vista del moderador (motor/moderador.js): què fer quan queden dos minuts, i frases per ajudar a parlar.
+  moderador: {
+    tanca: 'Ves tancant i dona pas al relator.',
+    ajudaTitol: 'Les tres E',
+    ajudes: [
+      ['Enunciar', 'Com ho diries en una frase?'],
+      ['Explicar', 'Per què ho veus així?'],
+      ['Exemplificar', "Te'n ve al cap algun exemple?"],
+    ],
+  },
+
   // Els documents que queden de la sessió (motor/documents.js). «entrada» explica el document a qui el rep.
   // Els retalls van a la capçalera blava, amb mides de paper.
   documents: {

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="motor/llenc.css">
 <link rel="stylesheet" href="motor/editor.css">
 <link rel="stylesheet" href="motor/relator.css">
+<link rel="stylesheet" href="motor/moderador.css">
 <link rel="stylesheet" href="motor/cerca.css">
 <link rel="stylesheet" href="motor/documents.css">
 <script src="config.js"></script>
@@ -32,7 +33,9 @@
       <button type="button" id="b-menu" class="boto" aria-expanded="false" aria-controls="menu">Sessió</button>
       <div id="menu" class="menu" hidden>
         <button type="button" id="m-relator">Vista del relator</button>
+        <button type="button" id="m-moderador">Vista del moderador</button>
         <button type="button" id="m-enllac-relator">Copia l'enllaç per al relator</button>
+        <button type="button" id="m-enllac-moderador">Copia l'enllaç per al moderador</button>
         <button type="button" id="m-documents">Documents finals</button>
         <button type="button" id="m-canvia">Canvia de sessió</button>
       </div>
@@ -117,10 +120,12 @@
 
 <div id="lliure" class="lliure" hidden></div>
 <div id="relator-mobil" class="relator-mobil" hidden></div>
+<div id="moderador-mobil" class="relator-mobil moderador" hidden></div>
 <div id="documents" class="documents" hidden></div>
 <div id="papers" class="papers" hidden>
   <h2>Què faràs?</h2>
   <button type="button" id="p-relator"><b>Relator</b> Fotos de la pissarra i preguntes de cada bloc</button>
+  <button type="button" id="p-moderador"><b>Moderador</b> El temps en gran, les notes i què ve després</button>
   <button type="button" id="p-taula"><b>Taula sencera</b> El guió i la pantalla. Va millor en un ordinador</button>
 </div>
 
@@ -209,6 +214,7 @@
 <script src="motor/pissarra.js"></script>
 <script src="motor/retall.js"></script>
 <script src="motor/relator.js"></script>
+<script src="motor/moderador.js"></script>
 <script src="motor/troba.js"></script>
 <script src="motor/cerca.js"></script>
 <script src="motor/documents.js"></script>

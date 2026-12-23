@@ -83,7 +83,7 @@ kbd {
 @media (max-width: 1000px) {
   .barra { height: auto; flex-wrap: wrap; gap: 8px; padding: 8px 16px; }
   .barra-sessio { flex-basis: 100%; }
-  .barra-dreta { margin-left: auto; }
+  .barra-dreta { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
   .taula { grid-template-columns: minmax(0, 1fr); height: auto; }
   .guio { border-right: 0; border-bottom: 2px solid var(--tinta); }
 }

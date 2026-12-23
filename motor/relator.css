@@ -3,6 +3,10 @@
   position: fixed; inset: 0; z-index: 38; overflow-y: auto; background: var(--fons); color: var(--tinta);
   font-size: 16px; -webkit-text-size-adjust: 100%;
 }
+/* La taula continua a sota, però ni eixampla la pàgina ni es pot arribar als seus botons */
+body:has(> .relator-mobil:not([hidden])) > :is(.taula, .barra), body:has(> .papers:not([hidden])) > :is(.taula, .barra) { position: fixed; inset: 0; overflow: hidden; visibility: hidden; }
+/* Al mòbil, «hover» es queda enganxat al botó que s'ha tocat */
+@media (hover: none) { .relator-mobil .boto:hover { background: var(--paper); color: var(--tinta); } }
 .re-cap { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--paper); border-bottom: 2px solid var(--tinta); }
 .re-titol { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .re-temps { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }

@@ -384,6 +384,7 @@
         h('button', { type: 'button', class: 'boto petit', 'aria-label': `${m} minuts`, onclick: () => { if (agafaPantalla()) posaTemps(m * 60); } }, `${m}`)));
       if (b) p.append(h('button', { type: 'button', class: 'boto petit', onclick: () => { if (agafaPantalla()) posaTemps(segonsDe(blocActual())); } }, delBloc));
     }
+    for (const v of Object.values(VISTES)) v.pintaTemps();
   }
   // Escriure el temps a mà: «8» són vuit minuts; «7:30», set i mig; «0:45», quaranta-cinc segons.
   function llegeixTemps(txt) {
@@ -947,22 +948,58 @@
     srcDe: async (nom) => COMU.url(await mediaPer(nom)),
     temps: () => ({ queda: restant(), corre: E.temps.enMarxa }),
     estat: () => (E.compartit ? $('#desat').textContent.split('. ')[0] : ''),
-    surt() { RELATOR.tanca(); posaAdreca(); pintaGuio(); },
+    surt: surtVista,
     avis: (...a) => avis(...a),
   });
-  // L'adreça diu la sessió i la vista: així l'enllaç del relator hi va directe, i recarregar hi torna.
-  function posaAdreca() {
-    if (E.magatzem.tipus === 'web') history.replaceState(null, '', `#${E.magatzem.info.id}${RELATOR.obert() ? '/relator' : ''}`);
-  }
-  function obreRelator() { $('#papers').hidden = true; RELATOR.obre(); posaAdreca(); }
-  $('#p-relator').addEventListener('click', obreRelator);
-  $('#p-taula').addEventListener('click', () => { $('#papers').hidden = true; });
-  $('#m-relator').addEventListener('click', () => { tancaMenu(); obreRelator(); });
-  $('#m-enllac-relator').addEventListener('click', () => {
-    tancaMenu();
-    const u = `${location.href.split('#')[0]}#${E.magatzem.info.id}/relator`;
-    navigator.clipboard.writeText(u).then(() => avis("Enllaç copiat. També li caldrà el codi d'accés."), () => avis("No s'ha pogut copiar.", true));
+
+  // ---------- La vista del moderador ----------
+  const perModerador = ({ fitxa, seccio }, bloc) => ({
+    id: fitxa.id, etiqueta: etiqueta(fitxa), text: esPregunta(fitxa) ? textPregunta(fitxa) : resum(fitxa), pregunta: esPregunta(fitxa), nota: fitxa.nota || '',
+    bloc: seccio && seccio.id !== bloc ? seccio.nom : '',
   });
+  let ultimaVista = null;                              // en repòs o en negre, «després» continua sent la que toca
+  MODERADOR.munta($('#moderador-mobil'), {
+    titol: () => E.sessio.titol,
+    ara() {
+      if (E.directe.especial) return { id: E.directe.especial, etiqueta: E.directe.especial === 'negre' ? 'Pantalla en negre' : 'Pantalla de repòs' };
+      ultimaVista = E.directe.id;
+      const r = troba(E.directe.id);
+      return perModerador(r || { fitxa: E.directe.versio }, r && r.seccio.id);
+    },
+    cua() {
+      const r = troba(E.directe.id || (E.directe.especial === 'negre' && E.abansNegre && E.abansNegre.id) || ultimaVista);
+      const l = totes();
+      return l.slice(r ? l.findIndex((x) => x.fitxa.id === r.fitxa.id) + 1 : 0).map((x) => perModerador(x, r && r.seccio.id));
+    },
+    bloc() { const s = E.sessio.seccions.find((x) => x.id === E.seccioActual); return s ? { nom: s.nom, persona: s.persona || '' } : null; },
+    recollides() { const s = E.sessio.seccions.find((x) => x.id === E.seccioActual); return s ? recollidesDe(s) : []; },
+    porta: () => (laPortaUnAltre() ? { text: `La pantalla la ${quiHiEs().length > 1 ? 'porten' : 'porta'} ${enumera(quiHiEs())}.`, espera: !!E.demanada && !E.demanadaFa, igualment: !!E.demanadaFa } : null),
+    demana: () => demanaPantalla(), agafa: () => torn('agafa'),
+    envia: (id) => enviaFitxa(id), marxa: marxaTemps, ajusta: ajustaTemps,
+    temps: () => ({ queda: E.temps.actiu ? restant() : segonsDe(E.sessio.seccions.find((x) => x.id === E.seccioActual) || blocActual()), corre: E.temps.enMarxa, actiu: E.temps.actiu, acabat: E.temps.acabat, durada: E.temps.durada }),
+    estat: () => (E.compartit ? $('#desat').textContent.split('. ')[0] : ''),
+    surt: surtVista,
+  });
+
+  // Les vistes per al mòbil. L'adreça diu la sessió i la vista: així l'enllaç hi va directe, i recarregar hi torna.
+  const VISTES = { relator: RELATOR, moderador: MODERADOR };
+  const vistaOberta = () => Object.keys(VISTES).find((k) => VISTES[k].obert());
+  function posaAdreca() {
+    if (E.magatzem.tipus === 'web') history.replaceState(null, '', `#${[E.magatzem.info.id, vistaOberta()].filter(Boolean).join('/')}`);
+  }
+  function obreVista(quina) { $('#papers').hidden = true; VISTES[quina].obre(); posaAdreca(); }
+  function surtVista() { VISTES[vistaOberta()].tanca(); posaAdreca(); pintaGuio(); }
+  const pintaVistes = () => { for (const v of Object.values(VISTES)) v.pinta(); };
+  $('#p-taula').addEventListener('click', () => { $('#papers').hidden = true; });
+  for (const quina of Object.keys(VISTES)) {
+    $(`#p-${quina}`).addEventListener('click', () => obreVista(quina));
+    $(`#m-${quina}`).addEventListener('click', () => { tancaMenu(); obreVista(quina); });
+    $(`#m-enllac-${quina}`).addEventListener('click', () => {
+      tancaMenu();
+      const u = `${location.href.split('#')[0]}#${E.magatzem.info.id}/${quina}`;
+      navigator.clipboard.writeText(u).then(() => avis("Enllaç copiat. També li caldrà el codi d'accés."), () => avis("No s'ha pogut copiar.", true));
+    });
+  }
 
   // Arrossegar fitxes dins del guió
   function preparaArrossega(g) {
@@ -1486,7 +1523,7 @@
     pintaTemps();
     refresca();
     EDITOR.arriba(ops);
-    RELATOR.pinta();
+    pintaVistes();
     DOCUMENTS.pinta();
     for (const o of ops) if (o.t === 'posa' && o.node.pissarra) avis(`Foto de la pissarra: ${(troba(o.node.id) || { seccio: {} }).seccio.nom || ''}.`);
     if (ops.some((o) => o.k === 'lletres')) lletresSessio().then(LLENC.registraLletres);
@@ -1616,7 +1653,8 @@
     pintaBarra();
     marcaGuio();
     pintaVideo();
-    if (bloc !== E.seccioActual) { pintaRelator(); RELATOR.pinta(); }
+    if (bloc !== E.seccioActual) pintaRelator();
+    pintaVistes();
   }
   // Amb unes quantes persones al comandament, si algú envia la que aquí estava preparada es prepara la següent:
   // si no, el proper Enter d'aquesta taula la tornaria a enviar.
@@ -1632,6 +1670,7 @@
     box.hidden = !compartint();
     for (const b of ['#b-envia', '#r-envia']) $(b).classList.toggle('sense', laPortaUnAltre());
     if (!laPortaUnAltre()) { E.demanada = null; E.demanadaFa = false; }
+    pintaVistes();
     if (box.hidden) return;
     const altres = new Map(E.gent.filter((p) => p.clau !== CLAU).map((p) => [p.clau, p.nom]));
     const ensenya = JSON.stringify([E.porten, E.obert, [...altres], E.pantalles, E.demanada, E.demanadaFa]);
@@ -1693,6 +1732,7 @@
     pintaEditor();
     pintaNota();
     pintaVideo();
+    pintaVistes();
   }
   // Un avís amb botons. Qualsevol botó el tanca.
   function avisBotons(text, botons, ms) {
@@ -1837,7 +1877,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (!E.sessio || !$('#inici').hidden) return;
-    if (document.querySelector('dialog[open]') || RELATOR.obert() || DOCUMENTS.obert()) return;
+    if (document.querySelector('dialog[open]') || vistaOberta() || DOCUMENTS.obert()) return;
     if (EDITOR.obert()) { EDITOR.tecla(e); return; }
     const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
     if (editant(e.target)) {
@@ -1902,12 +1942,11 @@
     vigilaTemps();
     pintaTemps();
     if (EDITOR.obert()) EDITOR.pintaTemps();
-    RELATOR.pintaTemps();
   }, 250);
   setInterval(pintaPantalla, 1000);
 
   // ---------- Obrir una sessió ----------
-  // paper: 'relator' per entrar directament a la seva vista.
+  // paper: 'relator' o 'moderador', per entrar directament a la seva vista.
   async function obre(m, paper) {
     try {
       let s = await m.llegeixSessio();
@@ -1941,7 +1980,7 @@
       enviaTemps();
       $('#desat').textContent = { url: 'Només lectura', navegador: 'Es desa en aquest navegador', web: 'Es desa en aquest dispositiu' }[m.tipus] || `Carpeta: ${m.nom}`;
       $('#m-enllac-relator').hidden = m.tipus !== 'web';
-      if (paper === 'relator') obreRelator();
+      if (Object.hasOwn(VISTES, paper || '')) obreVista(paper);
       else { posaAdreca(); $('#papers').hidden = !matchMedia('(max-width: 700px)').matches; }
       if (m.envia) comparteix(m);
       if (m.precarrega) {
@@ -2008,7 +2047,9 @@
     const [volguda, paper] = decodeURIComponent(location.hash.slice(1)).split('/');
     Object.assign(WEB, { volguda, paper });
     let oberta = false;
-    const enllac = () => { const s = volguda && !oberta && (localStorage.getItem(NOM) || !WEB.envia) && sessionsWeb().find((x) => x.id === volguda); if (s) { oberta = true; obreWeb(s, paper); } };
+    // Si encara no se sap qui és, s'espera que escrigui el nom i triï: la llista pot arribar quan el té a mitges.
+    const saQuiEs = !!localStorage.getItem(NOM) || !WEB.envia;
+    const enllac = () => { const s = volguda && !oberta && !E.sessio && saQuiEs && sessionsWeb().find((x) => x.id === volguda); if (s) { oberta = true; obreWeb(s, paper); } };
     enllac();
     if (WEB.envia) { await demanaSessions(); enllac(); }
     return true;

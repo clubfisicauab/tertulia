@@ -20,6 +20,8 @@
  "motor/llenc.css",
  "motor/llenc.js",
  "motor/magatzem.js",
+ "motor/moderador.css",
+ "motor/moderador.js",
  "motor/pantalla.css",
  "motor/pantalla.js",
  "motor/pissarra.js",
