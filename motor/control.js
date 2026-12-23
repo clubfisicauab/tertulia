@@ -1257,8 +1257,9 @@
   // En un ordinador amb Tailscale, el servidor és a la seva xarxa pròpia, i Chrome demana permís per anar-hi.
   // Si es diu que no, no torna a preguntar i només es veuria «Sense connexió».
   async function miraBloqueig() {
-    const p = await navigator.permissions.query({ name: 'local-network-access' }).catch(() => null);
-    const blocada = !!p && p.state === 'denied';
+    // El permís va canviar de nom: els Chrome nous fan servir el primer; els d'abans, el segon.
+    const estats = await Promise.all(['local-network', 'local-network-access'].map((name) => navigator.permissions.query({ name }).then((p) => p.state, () => null)));
+    const blocada = estats.includes('denied');
     if (blocada && !E.xarxa.blocada) avis("El navegador no deixa connectar amb els altres. Clica la icona que hi ha a l'esquerra de l'adreça, permet «Xarxa local» i torna a carregar la pàgina.", true);
     E.xarxa.blocada = blocada;
     pintaXarxa();
