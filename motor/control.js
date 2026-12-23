@@ -41,7 +41,8 @@
     compartit: null,               // la connexió amb els altres (compartit.js), si la sessió n'és
     gent: [],
     xarxa: {},                     // { estat, puja }
-    porta: null,                   // qui porta la pantalla: { clau, nom, hiEs }
+    porten: [],                    // qui porta la pantalla: [{ clau, nom, hiEs }]
+    obert: false,                  // la porta tothom
     pantalles: [],                 // les d'altres ordinadors
     sona: null,                    // on ha de sonar l'alarma
     vista: null,                   // el que hi ha a la pantalla, tal com es comparteix (mira vistaDe)
@@ -170,7 +171,7 @@
       const vista = { ...v, envio: E.envio };
       const canvia = !E.vista || !CANVIS.igual({ ...vista, ctx: { ...vista.ctx, reproduir: 0 } }, { ...E.vista, ctx: { ...E.vista.ctx, reproduir: 0 } });
       E.vista = vista;
-      if (canvia) comparteixMoment();
+      if (canvia) comparteixPart('pantalla');
     }
     if (E.vista) await dibuixaDirecte(opcions);
   }
@@ -274,7 +275,7 @@
     }
     t.so = { tictac: PREF.tictac, alarma: PREF.alarma, volum: PREF.volum };
     programaSons();
-    comparteixMoment();
+    comparteixPart('temps');
     enviaTemps();
     pintaTemps();
     guardaMoment();
@@ -334,7 +335,6 @@
     if (!t.enMarxa || restant() > 0) return;
     if (sonoJo() && !SONS.haSonat(t.finsA)) SONS.toca(alarmaDe(t));
     Object.assign(t, { restant: 0, enMarxa: false, acabat: true });
-    if (portoJo()) comparteixMoment();
     enviaTemps();
     pintaTemps();
     guardaMoment();
@@ -1287,28 +1287,31 @@
       enAcord() { m.acord = E.compartit.acord; desaAviat(); },
       enCanvi: arribenCanvis,
       enEstat(e) { E.xarxa.estat = e; pintaXarxa(); if (e === 'fora') { miraBloqueig(); programaSons(); } pintaPorta(); },
-      enGent({ gent, porta, pantalles, sona }) {
-        const abans = E.porta;
-        Object.assign(E, { gent, porta, sona });
+      enGent({ gent, porten, obert, pantalles, sona }) {
+        const portava = portoJo();
+        Object.assign(E, { gent, porten, obert, sona });
         if (pantalles.length > E.pantalles.length) { avis("S'ha connectat una pantalla."); $('#d-pantalla').close(); }
         E.pantalles = pantalles;
-        if (abans && porta && abans.clau !== porta.clau) avis(porta.clau === CLAU ? 'Ara la pantalla la portes tu.' : `Ara la pantalla la porta ${porta.nom}.`);
+        if (portava !== portoJo()) avis(portoJo() ? 'Ara també pots portar la pantalla.' : 'Ara la pantalla la porta algú altre.');
         pintaGent();
         pintaPorta();
         pintaActualitza();
         programaSons();
       },
-      enHola(m) {
-        E.porta = m.porta && { ...m.porta, hiEs: true };
+      enHola(m, haviaPendent) {
+        Object.assign(E, { porten: m.porten, obert: m.obert });
         // Si mentre no hi havia connexió s'ha portat una pantalla des d'aquí, mana el que s'hi veu ara.
-        if (E.fetSol && (E.projecta || !m.porta || m.porta.clau === CLAU)) { E.porta = jo(); comparteixMoment(true); } else adoptaMoment(m);
+        const mana = (E.fetSol && (E.projecta || portoJo() || !m.moment)) || haviaPendent;
         E.fetSol = false;
+        if (mana) { comparteixPart('pantalla', true); comparteixPart('temps', true); } else adoptaTot(m);
+        pintaPorta();
       },
-      enMoment: adoptaMoment,
+      enMoment: adoptaPart,
+      enNegat(m) { Object.assign(E, { porten: m.porten, obert: m.obert }); adoptaTot(m); pintaPorta(); },
       enOrdre(m) {
         if (m.t === 'video' && m.de !== E.compartit.client) for (const w of finestresDirecte()) envia(w, { t: 'video', ...m.ordre });
         else if (m.t === 'video-estat') { E.videoRemot = Date.now(); E.videoEstat = m.estat; pintaVideo(); } else if (m.t === 'demana' && m.clau !== CLAU && portoJo()) {
-          avisBotons(`${m.nom} demana la pantalla.`, [['Passa-la', () => torn('passa', m.clau)], ['Ara no']], 30000);
+          avisBotons(`${m.nom} demana la pantalla.`, [['Que la porti també', () => torn('afegeix', m.clau)], ['Passa-la', () => torn('passa', m.clau)], ['Ara no']], 30000);
         }
       },
       enMedia: arribenFitxers,
@@ -1415,64 +1418,81 @@
   }
 
   // ---------- Qui porta la pantalla ----------
-  // En una sessió compartida, el que es projecta i el temps són de tots, i els mou una sola persona. Si no la
-  // porta ningú que hi sigui, se la queda qui hi envia alguna cosa. Sense connexió, cadascú porta la d'aquí.
+  // En una sessió compartida, el que es projecta i el temps són de tots, i els mou qui porta la pantalla: una
+  // persona, unes quantes o tothom. Si no la porta ningú que hi sigui, se la queda qui hi envia alguna cosa.
+  // Sense connexió, cadascú porta la d'aquí.
   // CLAU és d'aquesta pestanya: en recarregar (F5), la pantalla continua sent de qui la portava.
   const CLAU = (() => {
     const k = `${CONFIG.id}-clau`;
     if (!sessionStorage.getItem(k)) sessionStorage.setItem(k, [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join(''));
     return sessionStorage.getItem(k);
   })();
-  const jo = () => ({ clau: CLAU, nom: elMeuNom(), hiEs: true });
   const compartint = () => !!E.compartit && E.compartit.dins();
-  const portoJo = () => !compartint() || (!!E.porta && E.porta.clau === CLAU);
-  const laPortaUnAltre = () => !portoJo() && !!E.porta && E.porta.hiEs;
+  const portoJo = () => !compartint() || E.obert || E.porten.some((p) => p.clau === CLAU);
+  const quiHiEs = () => E.porten.filter((p) => p.hiEs && p.clau !== CLAU).map((p) => p.nom);
+  const laPortaUnAltre = () => !portoJo() && quiHiEs().length > 0;
+  const enumera = (noms) => (noms.length > 1 ? `${noms.slice(0, -1).join(', ')} i ${noms[noms.length - 1]}` : noms[0] || '');
   // Abans de tocar res de la pantalla: cert si es pot. Si és lliure, passa a ser d'aquí.
   function agafaPantalla() {
     if (laPortaUnAltre()) {
-      avisBotons(`La pantalla la porta ${E.porta.nom}.`, [['Demana-la', demanaPantalla]], 7000);
+      avisBotons(`La pantalla la ${quiHiEs().length > 1 ? 'porten' : 'porta'} ${enumera(quiHiEs())}.`, [['Demana-la', demanaPantalla]], 7000);
       return false;
     }
     if (E.compartit && !compartint()) E.fetSol = true;
-    if (!portoJo()) { E.porta = jo(); pintaPorta(); }
+    if (!portoJo()) { E.porten = [{ clau: CLAU, nom: elMeuNom(), hiEs: true }]; pintaPorta(); }
     return true;
   }
   const torn = (accio, a) => E.compartit.demana('torn', { accio, a }).catch(() => avis('No hi ha connexió.', true));
   function demanaPantalla() {
     torn('demana');
-    E.demanada = E.porta && E.porta.clau;
+    const quan = E.demanada = Date.now();
     pintaPorta();
-    // Si qui la porta no contesta (s'ha adormit l'ordinador, per exemple), es pot agafar igualment.
-    setTimeout(() => { if (E.demanada && laPortaUnAltre() && E.porta.clau === E.demanada) { E.demanadaFa = true; pintaPorta(); } }, 10000);
+    // Si no contesta ningú (s'ha adormit l'ordinador, per exemple), es pot agafar igualment.
+    setTimeout(() => { if (E.demanada === quan && laPortaUnAltre()) { E.demanadaFa = true; pintaPorta(); } }, 10000);
   }
-  function comparteixMoment(forca = false) {
-    if (!compartint() || !portoJo() || !E.vista) return;
+  // Envia la pantalla o el temps d'aquesta taula als altres.
+  function comparteixPart(part, forca = false) {
+    if (!compartint() || !(portoJo() || forca) || (part === 'pantalla' && !E.vista)) return;
     const { directe, abansNegre, seccioActual, blocTemps, envio, vista, temps } = E;
-    E.compartit.posaMoment({ directe, abansNegre, seccioActual, blocTemps, envio, vista, temps: { ...temps, finsA: temps.finsA + E.compartit.canal.desfas } }, { forca, enNegat: adoptaMoment });
+    E.compartit.posaPart(part, part === 'temps' ? { ...temps, finsA: temps.finsA + E.compartit.canal.desfas } : { directe, abansNegre, seccioActual, blocTemps, envio, vista }, { forca });
   }
-  // La pantalla l'ha mogut algú altre: aquesta taula, i la finestra de la pantalla si la té oberta, ho segueixen.
-  function adoptaMoment({ porta, moment }) {
-    E.porta = porta && { ...porta, hiEs: true };
-    pintaPorta();
+  // L'ha mogut algú altre: aquesta taula, i la finestra de la pantalla si la té oberta, ho segueixen.
+  function adoptaTot({ moment }) {
     if (!moment) return;
-    const nova = moment.envio !== E.envio;
+    if (moment.pantalla) adoptaPart({ part: 'pantalla', valor: moment.pantalla });
+    if (moment.temps) adoptaPart({ part: 'temps', valor: moment.temps });
+  }
+  function adoptaPart({ part, valor, nom }) {
+    if (part === 'temps') {
+      E.temps = { ...valor, finsA: valor.finsA - E.compartit.canal.desfas };
+      if (valor.enMarxa && restant() <= 0) Object.assign(E.temps, { enMarxa: false, acabat: true, restant: 0 });   // ja fa estona
+      $('#t-visible').checked = valor.visible;
+      enviaTemps();
+      programaSons();
+      pintaTemps();
+      guardaMoment();
+      return;
+    }
+    const nova = valor.envio !== E.envio;
     const bloc = E.seccioActual;
-    const { directe, abansNegre, seccioActual, blocTemps, envio, vista } = moment;
-    Object.assign(E, { directe, abansNegre, seccioActual, blocTemps, envio, vista });
-    const t = moment.temps;
-    E.temps = { ...t, finsA: t.finsA - E.compartit.canal.desfas };
-    if (t.enMarxa && restant() <= 0) Object.assign(E.temps, { enMarxa: false, acabat: true, restant: 0 });   // ja fa estona
-    $('#t-visible').checked = t.visible;
+    Object.assign(E, valor);
     if (nova) E.videoEstat = null;
-    dibuixaDirecte({ transicio: nova ? undefined : false, reproduir: nova && vista.ctx.reproduir });
-    enviaTemps();
-    programaSons();
-    pintaTemps();
+    dibuixaDirecte({ transicio: nova ? undefined : false, reproduir: nova && valor.vista.ctx.reproduir });
+    if (nova && nom && portoJo()) segueixEnviada(nom);
     guardaMoment();
     pintaBarra();
     marcaGuio();
     pintaVideo();
-    if (bloc !== seccioActual) pintaRelator();
+    if (bloc !== E.seccioActual) pintaRelator();
+  }
+  // Amb unes quantes persones al comandament, si algú envia la que aquí estava preparada es prepara la següent:
+  // si no, el proper Enter d'aquesta taula la tornaria a enviar.
+  function segueixEnviada(nom) {
+    const i = E.ordre.indexOf(E.directe.id);
+    avis(`${nom} ha canviat la pantalla.`);
+    if (i < 0 || E.seleccio !== E.directe.id || !E.ordre[i + 1] || EDITOR.obert() || $('#editor').contains(document.activeElement)) return;
+    selecciona(E.ordre[i + 1]);
+    E.avancat = true;
   }
   function pintaPorta() {
     const box = $('#porta');
@@ -1481,17 +1501,26 @@
     if (!laPortaUnAltre()) { E.demanada = null; E.demanadaFa = false; }
     if (box.hidden) return;
     const altres = new Map(E.gent.filter((p) => p.clau !== CLAU).map((p) => [p.clau, p.nom]));
-    const ensenya = JSON.stringify([E.porta, [...altres], E.pantalles, E.demanada, E.demanadaFa]);
+    const ensenya = JSON.stringify([E.porten, E.obert, [...altres], E.pantalles, E.demanada, E.demanadaFa]);
     if (box._ensenya === ensenya) return;
     box._ensenya = ensenya;
     const boto = (text, onclick) => h('button', { type: 'button', class: 'boto petit', onclick }, text);
-    const passa = () => {
-      const s = h('select', { 'aria-label': 'Passa la pantalla a', onchange: () => torn('passa', s.value) }, [h('option', { value: '' }, 'Passa-la a…'), ...[...altres].map(([v, nom]) => h('option', { value: v }, nom))]);
+    const amb = quiHiEs();
+    const falten = [...altres].filter(([clau]) => !E.porten.some((p) => p.clau === clau));
+    const comparteixLa = () => {
+      const s = h('select', { 'aria-label': 'Que la porti també', onchange: () => (s.value === 'tothom' ? torn('tothom') : torn('afegeix', s.value)) }, [
+        h('option', { value: '' }, 'Que la porti també…'), ...falten.map(([v, nom]) => h('option', { value: v }, nom)), h('option', { value: 'tothom' }, 'Tothom')]);
       return s;
     };
-    const qui = laPortaUnAltre()
-      ? [`La pantalla la porta ${E.porta.nom}.`, E.demanadaFa ? boto('Agafa-la igualment', () => torn('agafa')) : E.demanada ? h('span', { class: 'porta-espera' }, 'Demanada…') : boto('Demana-la', demanaPantalla)]
-      : portoJo() ? (altres.size ? ['La pantalla la portes tu.', passa()] : []) : altres.size ? ["La pantalla no la porta ningú: serà de qui hi enviï primer."] : [];
+    let qui = [];
+    if (laPortaUnAltre()) {
+      qui = [`La pantalla la ${amb.length > 1 ? 'porten' : 'porta'} ${enumera(amb)}.`,
+        E.demanadaFa ? boto('Agafa-la igualment', () => torn('agafa')) : E.demanada ? h('span', { class: 'porta-espera' }, 'Demanada…') : boto('Demana-la', demanaPantalla)];
+    } else if (E.obert) qui = ['La pantalla la porta tothom.', boto('Només jo', () => torn('nomes'))];
+    else if (!altres.size) qui = [];
+    else if (portoJo() && !amb.length) qui = ['La pantalla la portes tu.', comparteixLa(), boto('Deixa-la', () => torn('deixa'))];
+    else if (portoJo()) qui = [`La pantalla la porteu ${enumera(['tu', ...amb])}.`, comparteixLa(), boto('Només jo', () => torn('nomes')), boto('Deixa-la', () => torn('deixa'))];
+    else qui = ['La pantalla no la porta ningú: serà de qui hi enviï primer.'];
     box.replaceChildren(
       ...(qui.length ? [h('p', null, qui)] : []),
       ...E.pantalles.map((p) => h('p', null, [`Pantalla en un altre ordinador${p.activada ? '' : ', encara sense so: cal fer-hi un clic'}.`, boto('Desconnecta-la', () => E.compartit.demana('treu', { id: p.id }))])),
@@ -1500,7 +1529,7 @@
   }
   async function demanaCodi() {
     // Una pantalla acabada de connectar ha d'ensenyar alguna cosa: si no la porta ningú, qui la connecta.
-    if (!laPortaUnAltre() && agafaPantalla()) comparteixMoment();
+    if (!laPortaUnAltre() && agafaPantalla()) { comparteixPart('pantalla'); comparteixPart('temps'); }
     const r = await E.compartit.demana('codi').catch(() => null);
     if (!r || !r.codi) { avis("No s'ha pogut demanar el codi. Mira la connexió.", true); return; }
     const adreca = new URL(location.hostname === 'localhost' ? 'pantalla.html' : 'pantalla', location.href.split(/[?#]/)[0]).href;
@@ -1630,7 +1659,7 @@
     if (!agafaPantalla()) { e.target.checked = E.temps.visible; return; }
     E.temps.visible = e.target.checked;
     enviaTemps();
-    comparteixMoment();
+    comparteixPart('temps');
     guardaMoment();
   });
   $('#t-digits').addEventListener('click', editaTemps);

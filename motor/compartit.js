@@ -8,7 +8,8 @@
 'use strict';
 globalThis.Compartit = class {
   // D: { url, testimoni, sessio, nom, clau, local, acord, enCanvi(ops), enEstat(estat), enMedia(noms),
-  //      enGent({ gent, porta, pantalles, sona }), enHola(m), enMoment(m), enOrdre(m), fitxer(nom) -> Blob o null }.
+  //      enGent({ gent, porten, obert, pantalles, sona }), enHola(m, haviaPendent),
+  //      enMoment({ part, valor, nom }), enNegat(m), enOrdre(m), fitxer(nom) -> Blob o null }.
   // Estats: 'connectant', 'dins', 'enviant', 'fora'. La «clau» és d'aquesta pestanya i sobreviu a una recàrrega;
   // «client» és nou cada vegada.
   constructor(D) {
@@ -26,7 +27,7 @@ globalThis.Compartit = class {
     this.fallits = new Set();   // el que el servidor no ha volgut: no s'hi torna fins a la propera connexió
     this.actiu = true;
     this.presencia = { nom: D.nom, clau: D.clau, fitxa: null, edita: false, projecta: false };
-    this.moment = null;         // l'últim estat de la pantalla que falta enviar
+    this.parts = { pantalla: { num: 0, vol: null, pendent: null }, temps: { num: 0, vol: null, pendent: null } };
     this.estat('connectant');
     this.canal = new Canal({
       adreca: `${this.base}/canvis?client=${this.client}`,
@@ -58,7 +59,7 @@ globalThis.Compartit = class {
       this.fallits.clear();
       this.posaAcord(m.sessio);
       this.estat('dins');
-      this.D.enHola(m);
+      this.D.enHola(m, this.haviaPendent());
       this.avisaOnSoc();
       this.D.enMedia(m.media);
       this.envia();
@@ -78,7 +79,7 @@ globalThis.Compartit = class {
     } else if (m.t === 'gent') {
       this.D.enGent({ ...m, gent: m.gent.map((p) => ({ ...p, jo: p.client === this.client })) });
     } else if (m.t === 'moment') {
-      if (m.de !== this.client) this.D.enMoment(m);
+      this.repPart(m);
     } else if (m.t === 'media') {
       this.media.add(m.nom);
       this.D.enMedia([m.nom]);
@@ -125,20 +126,38 @@ globalThis.Compartit = class {
   }
 
   // ---------- La pantalla ----------
-  // Envia l'estat de la pantalla. Només importa l'últim: si n'arriba un de nou mentre se n'envia un altre, els
-  // d'entremig no cal que surtin. enNegat(porta): la porta algú altre.
-  async posaMoment(moment, { forca = false, enNegat }) {
-    this.moment = { moment, forca };
-    if (this.enviantMoment) return;
-    this.enviantMoment = true;
-    while (this.moment && this.dins()) {
-      const m = this.moment;
-      const r = await this.demana('moment', m).catch(() => null);
-      if (r && r.status === 409) { this.moment = null; enNegat(r); break; }
-      if (r && this.moment === m) this.moment = null;
-      if (!r) await new Promise((ok) => setTimeout(ok, 700));
+  // Dues parts que van per separat: 'pantalla' i 'temps'. De cada una només importa l'últim valor: si n'hi ha un
+  // de nou mentre se n'envia un altre, els d'entremig no cal que surtin. Un valor deixa d'estar pendent quan torna
+  // del servidor, en l'ordre en què l'ha vist tothom; fins llavors, el que arribi dels altres és d'abans.
+  posaPart(part, valor, { forca = false } = {}) {
+    const p = this.parts[part];
+    p.pendent = { valor, forca };
+    this.enviaPart(part);
+  }
+  async enviaPart(part) {
+    const p = this.parts[part];
+    if (p.vol || !p.pendent || !this.dins()) return;
+    const vol = p.vol = { ...p.pendent, num: ++p.num };
+    p.pendent = null;
+    while (p.vol === vol && this.dins()) {
+      const r = await this.demana('moment', { part, ...vol }).catch(() => null);
+      if (r && r.status === 409) { p.vol = p.pendent = null; this.D.enNegat(r); return; }
+      if (r) return;                                    // ja tornarà per la connexió
+      await new Promise((ok) => setTimeout(ok, 700));
     }
-    this.enviantMoment = false;
+  }
+  repPart(m) {
+    const p = this.parts[m.part];
+    if (m.de === this.client) {
+      if (p.vol && m.num >= p.vol.num) p.vol = null;
+      this.enviaPart(m.part);
+    } else if (!p.vol && !p.pendent) this.D.enMoment(m);
+  }
+  // El que es va fer just quan queia la connexió i no se sap si va arribar.
+  haviaPendent() {
+    const n = Object.values(this.parts).some((p) => p.vol || p.pendent);
+    for (const p of Object.values(this.parts)) p.vol = p.pendent = null;
+    return n;
   }
 
   // ---------- Fitxers ----------
