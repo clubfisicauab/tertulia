@@ -181,29 +181,42 @@ window.EDITOR = (() => {
   async function posaImatge(dades, src, punt) {
     const meva = f;
     const [mw, mh] = await midaNatural(src, dades.mena === 'video');
-    if (f !== meva) return;
+    if (f !== meva) return null;
     const forat = foratA(punt);
     if (forat) {
       Object.assign(forat, dades);
       pinta();
       fet();
       tria([forat.id]);
-      return;
+      return forat;
     }
     const w = Math.min(38, (42 * mw) / mh);
-    posa({ ...dades, w: arrodoneix(w), h: arrodoneix((w * mh) / mw) }, punt);
+    return posa({ ...dades, w: arrodoneix(w), h: arrodoneix((w * mh) / mw) }, punt);
   }
-  async function afegeixFitxers(files, punt = null) {
+  // Un fitxer que ja és a la sessió. L'autor, si se sap, va en un text petit just a sota de la imatge.
+  async function afegeixMedia(mena, nom, font, punt = null) {
+    const meva = f;
+    const media = await D.mitja(nom);
+    if (!media || f !== meva) return;
+    mitjans.set(nom, media);
+    const e = await posaImatge({ mena, media: nom }, COMU.url(media), punt);
+    if (!e || !font) return;
+    const t = posa({ mena: 'text', lletra: 'peu', mida: 1.4, w: Math.max(12, e.w), text: font });
+    t.x = e.x;
+    t.y = arrodoneix(Math.min(e.y + e.h + 0.4, ALT - caixa(t).h - 0.4));
+    pinta();
+    fet();
+    tria([e.id]);
+  }
+  async function afegeixFitxers(files, punt = null, mes = {}) {
     const meva = f;                                    // desar pot trigar, i mentrestant se'n pot obrir una altra
     if (punt && (punt.x < 0 || punt.x > AMPLE || punt.y < 0 || punt.y > ALT)) punt = null;
     for (const file of files) {
       const mena = file.type.startsWith('image/') ? 'imatge' : file.type.startsWith('video/') ? 'video' : null;
       if (!mena) { D.avis(`${file.name || 'Aquest fitxer'} no és una imatge ni un vídeo.`, true); continue; }
       const nom = await D.desaFitxer(file);
-      const media = nom && await D.mitja(nom);
-      if (!media || f !== meva) return;
-      mitjans.set(nom, media);
-      await posaImatge({ mena, media: nom }, COMU.url(mitjans.get(nom)), punt);
+      if (!nom || f !== meva) return;
+      await afegeixMedia(mena, nom, mes.font, punt);
     }
   }
   function posaPeca(p, punt) {
@@ -467,7 +480,7 @@ window.EDITOR = (() => {
       d: () => afegeixCopies(triats()), ']': () => ordena('amunt'), '[': () => ordena('avall'),
     } : {
       delete: elimina, backspace: elimina, escape: () => { if (acte) cancela(); else if (enquadrant) enquadra(null); else tria([]); },
-      f2: () => escriu(sel[0]),
+      f2: () => escriu(sel[0]), f: () => D.cerca(),
       enter: ev.target.closest('button') ? null : () => { const e = element(sel[0]); if (e && e.mena === 'text') escriu(sel[0]); },
     };
     const calSeleccio = ['d', ']', '[', 'delete', 'backspace', 'f2', 'enter'].includes(k);
@@ -760,6 +773,7 @@ window.EDITOR = (() => {
     ['Text', () => escriu(posa({ mena: 'text', lletra: 'text', mida: 3, w: 40, text: 'Text' }).id)],
     ['Peu', () => escriu(posa({ mena: 'text', lletra: 'peu', mida: 2, w: 30, text: 'Peu' }).id)],
     ['Imatge', triaFitxer, 'Una imatge o un vídeo de l\'ordinador'],
+    ['Busca', () => D.cerca(), "Una imatge o un vídeo d'internet o de les altres sessions (tecla F)"],
     ['Rectangle', () => posa({ mena: 'forma', forma: 'rect', w: 24, h: 14, farcit: 'titol' })],
     ['Cercle', () => posa({ mena: 'forma', forma: 'cercle', w: 14, h: 14, farcit: 'titol' })],
     ['Línia', () => posa({ mena: 'forma', forma: 'linia', w: 40, h: 2, gruix: 0.3 })],
@@ -849,5 +863,5 @@ window.EDITOR = (() => {
     D.tanca(fitxa);
   }
 
-  return { munta, obre, tanca, tecla, enganxa, afegeixFitxers, punt, pintaTemps, arriba, obert: () => !!f, fitxa: () => f };
+  return { munta, obre, tanca, tecla, enganxa, afegeixFitxers, afegeixMedia, punt, pintaTemps, arriba, obert: () => !!f, fitxa: () => f };
 })();

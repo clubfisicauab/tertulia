@@ -62,6 +62,9 @@ body {
   display: flex; gap: 1.2vw; align-items: baseline; margin-top: .9vw; max-width: 86vw;
   font-family: var(--p-font-peu); font-style: italic; font-size: 2vw; line-height: 1.2;
 }
+.peu-fig { flex: none; }
+.peu-textos { display: flex; flex-direction: column; align-items: flex-start; gap: .2vw; min-width: 0; }
+.peu-font { font-size: 1.4vw; }                        /* per a qui s'hi acosta: no cal llegir-la des del fons */
 
 /* Imatges a tota pantalla: el bloc a dalt i el peu a baix, per sobre de la imatge */
 .capa.foto { background: #000; }

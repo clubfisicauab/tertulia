@@ -582,8 +582,8 @@
     portada: [['s:titol', 'Títol de la sessió', 'text'], ['s:etiqueta', 'Etiqueta (per exemple, Sessió 1)', 'text'], ['s:data', 'Data', 'date'], ['s:activitat', 'Activitat', 'text']],
     pregunta: PREGUNTA,
     'pregunta-temps': PREGUNTA,
-    imatge: [['peu', 'Peu de la imatge (surt al costat de «fig.»)', 'text'], ['ajust', 'Com es veu', 'select', AJUSTOS]],
-    video: [['peu', 'Peu (només surt si va en bucle)', 'text'], ['bucle', 'En bucle i sense so, com un GIF', 'check'], ['ajust', 'Com es veu si va en bucle', 'select', AJUSTOS], ['mut', 'Sense so', 'check']],
+    imatge: [['peu', 'Peu de la imatge (surt al costat de «fig.»)', 'text'], ['font', "Autor i llicència (en petit, sota el peu)", 'text'], ['ajust', 'Com es veu', 'select', AJUSTOS]],
+    video: [['peu', 'Peu (només surt si va en bucle)', 'text'], ['font', 'Autor (només surt si va en bucle)', 'text'], ['bucle', 'En bucle i sense so, com un GIF', 'check'], ['ajust', 'Com es veu si va en bucle', 'select', AJUSTOS], ['mut', 'Sense so', 'check']],
     text: [['text', 'Text', 'area'], ['autor', 'Autor o font (opcional)', 'text']],
     llista: [['titol', 'Títol', 'text'], ['items', 'Elements, un per línia', 'linies']],
     recollides: [['titol', 'Títol', 'text']],
@@ -668,7 +668,7 @@
       ]));
     }
     if (f.tipus === 'lliure') {
-      for (const e of textsDe(f)) ed.append(camp(e, 'text', { text: 'Text', detall: 'Segona frase', autor: 'Autor o font', peu: 'Peu', titol: 'Títol' }[e.rol] || 'Text', 'area', () => {
+      for (const e of textsDe(f)) ed.append(camp(e, 'text', { text: 'Text', detall: 'Segona frase', autor: 'Autor o font', peu: 'Peu', font: 'Autor i llicència', titol: 'Títol' }[e.rol] || 'Text', 'area', () => {
         alDirecte(f, (v) => { const x = (v.elements || []).find((y) => y.id === e.id); if (x) x.text = e.text; });
         canvi();
       }));
@@ -684,7 +684,7 @@
     if (esFoto || (AMB_FONS.includes(f.tipus) && f.tipus !== 'portada')) {
       ed.append(camp(f, 'senseTitol', "Amaga el nom del bloc de dalt a l'esquerra", 'check', canvi));
     }
-    if (esFoto) ed.append(camp(f, 'sensePeu', 'Amaga el peu («fig.» i el text)', 'check', canvi));
+    if (esFoto) ed.append(camp(f, 'sensePeu', 'Amaga el peu («fig.», el text i l\'autor)', 'check', canvi));
     if (!teTemps(f)) {
       ed.append(camp(f, 'rellotge', 'Rellotge petit al racó', 'select', () => { alDirecte(f, (v) => { v.rellotge = f.rellotge; }); canvi(); }, RELLOTGE));
     }
@@ -910,6 +910,7 @@
       if (p && p.id === f.id && troba(f.id) && CANVIS.igual(f, p.nova) && !(E.directe.id === f.id && E.directe.versio.tipus === 'lliure')) substitueix(f, p.vella);
       selecciona(troba(f.id) ? f.id : E.seleccio);
     },
+    cerca: () => CERCA.obre(),
     avis: (...a) => avis(...a),
   });
 
@@ -1038,10 +1039,10 @@
   // vídeo pot trigar un parell de minuts a baixar.
   function destiFitxers(ev) {
     const oberta = EDITOR.fitxa();
-    if (!oberta) { const desti = seccioDesti(); return (files) => afegeixFitxers(files, desti); }
+    if (!oberta) { const desti = seccioDesti(); return (files, dades) => afegeixFitxers(files, desti, dades); }
     const punt = ev && EDITOR.punt(ev);
     const r = troba(oberta.id);
-    return (files) => (EDITOR.fitxa() === oberta ? EDITOR.afegeixFitxers(files, punt) : afegeixFitxers(files, { seccio: r.seccio, despres: oberta.id }));
+    return (files, dades) => (EDITOR.fitxa() === oberta ? EDITOR.afegeixFitxers(files, punt, dades) : afegeixFitxers(files, { seccio: r.seccio, despres: oberta.id }, dades));
   }
   let seccioFitxers = null;
   function triaFitxers(s) {
@@ -1117,22 +1118,25 @@
     E.media.set(nom, file);
     return nom;
   }
-  async function afegeixFitxers(files, desti) {
+  // «mes»: el que ja se'n sap, si ve del cercador (el peu, l'autor).
+  async function afegeixFitxers(files, desti, mes) {
     let darrera = desti.despres;
+    let posada = null;
     for (const file of files) {
       const tipus = file.type.startsWith('image/') ? 'imatge' : file.type.startsWith('video/') ? 'video' : null;
       if (!tipus) { avis(`${file.name || 'Aquest fitxer'} no és una imatge ni un vídeo.`, true); continue; }
       const nom = await desaFitxer(file);
       if (!nom) continue;
-      const dades = { tipus, media: nom, peu: '' };
+      const dades = { tipus, media: nom, peu: '', ...mes };
       if (tipus === 'video' && (await duradaVideo(file)) < 20) dades.bucle = true;
-      darrera = afegeix(desti.seccio, dades, darrera, false).id;
+      darrera = posada = afegeix(desti.seccio, dades, darrera, false).id;
       avis(`Afegit a ${desti.seccio.nom}: ${nom}`);
     }
+    return posada;                                     // l'última, o null si no se n'ha pogut posar cap
   }
   // A la web, l'ordinador de qui munta les sessions (eines/servidor.mjs) baixa el vídeo i el torna
   // en H.264: queda desat com qualsevol altre fitxer i funciona sense internet.
-  async function baixaYoutube(url, ini, fi) {
+  async function baixaYoutube(url, ini, fi, mes) {
     const srv = E.magatzem && E.magatzem.envia;
     if (!srv) {
       avis("Els vídeos de YouTube s'han de baixar abans de la sessió. Arrossega aquí el fitxer del vídeo.", true);
@@ -1152,7 +1156,7 @@
       }
       const b = await r.blob();
       const titol = decodeURIComponent(r.headers.get('x-nom') || 'video-youtube') + (ini || fi || /[?&](t|start)=/.test(url) ? '-tros' : '');
-      await posa([new File([b], `${titol}.mp4`, { type: 'video/mp4' })]);
+      await posa([new File([b], `${titol}.mp4`, { type: 'video/mp4' })], mes);
     } catch (e) {
       const msg = e instanceof TypeError ? "no hi ha connexió amb l'ordinador que els baixa (potser està apagat)" : e.message;
       avis(`No s'ha pogut baixar el vídeo: ${msg}. També el pots baixar tu i arrossegar-lo aquí.`, true);
@@ -1197,8 +1201,67 @@
     }
   }
 
+  // ---------- El cercador ----------
+  const servidorDeSessions = () => E.magatzem && E.magatzem.envia;
+  async function delServidor(cami) {
+    const srv = servidorDeSessions();
+    if (!srv) return null;
+    return fetch(`${srv.url}/${cami}`, { headers: { 'x-testimoni': srv.testimoni }, signal: AbortSignal.timeout(30000) });
+  }
+  async function resultats(cami) {
+    const r = await delServidor(cami);
+    if (!r || !r.ok) throw Object.assign(new Error('servidor'), { avis: r ? '' : 'Els vídeos de YouTube es busquen des de la web compartida, no des d\'una carpeta.' });
+    return (await r.json()).resultats;
+  }
+  CERCA.munta($('#d-cerca'), {
+    sessio: () => E.sessio,
+    potEnviar: () => !EDITOR.obert(),
+    maxVideo: 20 * 60,                                 // el que el servidor accepta de baixar
+    altresSessions: async (q) => (servidorDeSessions() ? resultats(`cerca?${new URLSearchParams({ q, menys: E.magatzem.info.id })}`) : []),
+    youtube: (q) => resultats(`cerca-yt?${new URLSearchParams({ q })}`),
+    async mini(r) {
+      const res = await delServidor(`s/${r.sessio || E.magatzem.info.id}/mini/${encodeURIComponent(r.media)}`).catch(() => null);
+      if (res && res.ok) return res.blob();
+      if (esVideo(r.media)) return null;
+      return r.sessio ? this.fitxerDe(r) : COMU.url(await mediaPer(r.media));
+    },
+    async fitxerDe(r) {
+      const res = await delServidor(`s/${r.sessio}/media/${encodeURIComponent(r.media)}`);
+      if (!res || !res.ok) throw new Error('no hi és');
+      const b = await res.blob();
+      return new File([b], r.media.replace(/-[0-9a-f]{8}(?=\.\w+$)/, ''), { type: b.type });
+    },
+    // Del vídeo, la imatge més gran que en tingui YouTube.
+    async imatgeVideo(id) {
+      for (const mida of ['maxresdefault', 'sddefault', 'hqdefault']) {
+        const file = await imatgeDelServidor(`https://i.ytimg.com/vi/${id}/${mida}.jpg`).catch(() => null);
+        if (file) return new File([file], `youtube-${id}.jpg`, { type: file.type });
+      }
+      throw new Error('YouTube no la dona');
+    },
+    baixaVideo: baixaYoutube,
+    // Ja és al guió: es prepara la fitxa que hi ha. A l'editor, s'hi posa el mateix fitxer.
+    async prepara(r, enviaLa) {
+      if (EDITOR.obert()) { EDITOR.afegeixMedia(r.tipus, r.media, r.font); return; }
+      selecciona(r.fitxa, false);
+      if (enviaLa) await enviaPreparat();
+    },
+    async posa(fes, dades, enviaLa, titol) {
+      const posa = destiFitxers();
+      const d = h('div', { class: 'avis-c' }, `Portant «${titol}»…`);
+      $('#avisos').append(d);
+      try {
+        const id = await posa([await fes()], dades);
+        if (enviaLa && id && E.seleccio === id) await enviaPreparat();
+      } catch (e) {
+        avis(`No s'ha pogut portar «${titol}»: ${e instanceof TypeError || e.name === 'TimeoutError' ? 'no hi ha connexió' : e.message}.`, true);
+      } finally { d.remove(); }
+    },
+  });
+  $('#b-cerca').addEventListener('click', CERCA.obre);
+
   document.addEventListener('paste', (e) => {
-    if (!E.sessio) return;
+    if (!E.sessio || document.querySelector('dialog[open]')) return;
     if (EDITOR.obert() ? EDITOR.enganxa(e) : editant(e.target)) return;
     const files = [...(e.clipboardData.files || [])];
     if (files.length) { e.preventDefault(); destiFitxers()(files); return; }
@@ -1336,11 +1399,13 @@
       enCanvi: arribenCanvis,
       enEstat(e) { E.xarxa.estat = e; pintaXarxa(); if (e === 'fora') { miraBloqueig(); programaSons(); } pintaPorta(); },
       enGent({ gent, porten, obert, pantalles, sona }) {
-        const portava = portoJo();
+        const [portava, laPortava] = [portoJo(), laPortaUnAltre()];
         Object.assign(E, { gent, porten, obert, sona });
         if (pantalles.length > E.pantalles.length) { avis("S'ha connectat una pantalla."); $('#d-pantalla').close(); }
         E.pantalles = pantalles;
-        if (portava !== portoJo()) avis(portoJo() ? 'Ara també pots portar la pantalla.' : 'Ara la pantalla la porta algú altre.');
+        // Que encara no hi surti jo no vol dir que la tingui un altre: potser el que acabo d'enviar és de camí.
+        if (portava && laPortaUnAltre()) avis('Ara la pantalla la porta algú altre.');
+        else if (laPortava && portoJo()) avis('Ara també pots portar la pantalla.');
         pintaGent();
         pintaPorta();
         pintaActualitza();
@@ -1775,6 +1840,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 'p') { e.preventDefault(); $('#r-text').focus(); return; }
+    if (k === 'f') { e.preventDefault(); CERCA.obre(); return; }
     const accions = {
       delete: () => { if (E.seleccio && !E.edicio) elimina(E.seleccio); },
       enter: enviaPreparat, arrowdown: () => mouSeleccio(1), arrowup: () => mouSeleccio(-1),
@@ -1843,6 +1909,7 @@
       E.media.clear();
       E.nous.clear();
       nodesGuio.clear();
+      CERCA.oblida();
       E.directe = { especial: 'repos' };
       E.edicio = null;
       E.seccioActual = null;

@@ -81,7 +81,7 @@
       const fig = el('figure', 'placa');
       ajusta(media);
       fig.append(media);
-      if (!f.sensePeu) fig.append(peu(ctx.fig, f.peu));
+      if (!f.sensePeu) fig.append(peu(ctx.fig, f));
       capa.append(fig);
       return;
     }
@@ -89,18 +89,22 @@
     media.classList.add('foto-media');
     capa.append(media);
     franja(capa, ctx, f);
-    if ((ctx.fig || f.peu) && !f.sensePeu) {
-      const p = peu(ctx.fig, f.peu);
+    if ((ctx.fig || f.peu || f.font) && !f.sensePeu) {
+      const p = peu(ctx.fig, f);
       p.classList.add('peu-sobre');
-      for (const x of p.children) x._el.farcit = 'fons';
+      for (const x of p.querySelectorAll('span')) x._el.farcit = 'fons';
       capa.append(p);
     }
   }
 
-  function peu(fig, text) {
+  // «fig. 3», el text i, més petit a sota, l'autor de la imatge.
+  function peu(fig, { peu: text, font }) {
     const c = el('figcaption', 'peu');
     if (fig) c.append(marca(el('span', 'peu-fig', `fig. ${fig}`), { mena: 'text', lletra: 'peu', camp: 'fig', auto: true }));
-    if (text) c.append(marca(el('span', 'peu-text', text), { mena: 'text', lletra: 'peu', text, rol: 'peu', auto: true }));
+    const d = el('div', 'peu-textos');
+    if (text) d.append(marca(el('span', 'peu-text', text), { mena: 'text', lletra: 'peu', text, rol: 'peu', auto: true }));
+    if (font) d.append(marca(el('span', 'peu-font', font), { mena: 'text', lletra: 'peu', text: font, rol: 'font', auto: true }));
+    if (text || font) c.append(d);
     return c;
   }
 
