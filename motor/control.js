@@ -634,6 +634,7 @@
     refresca();
   }
   // Quins camps ensenya l'editor: si no canvia, n'hi ha prou de posar-hi els valors nous.
+  const DADES_SESSIO = 'sessio';                     // E.edicio, quan s'editen les dades de la sessió i no un bloc
   function formaEditor() {
     if (E.edicio) return `bloc ${E.edicio}`;
     const r = troba(E.seleccio);
@@ -644,6 +645,7 @@
     E.forma = formaEditor();
     ed.replaceChildren();
     $('#b-envia').disabled = !E.seleccio;
+    if (E.edicio === DADES_SESSIO) { for (const [clau, etiq, tipus] of CAMPS.portada) ed.append(camp(E.sessio, clau.slice(2), etiq, tipus, canviSessio)); return; }
     if (E.edicio) { editorSeccio(ed); return; }
     const r = troba(E.seleccio);
     if (!r) { ed.append(h('p', { class: 'buit' }, 'Tria una fitxa del guió per preparar-la.')); return; }
@@ -849,8 +851,10 @@
     if (esperen.has(f.id)) return;                     // ja s'hi està passant (doble clic)
     try {
       const { elements, fons } = await descompon(f.id);
+      const vella = copia(f);
       const { id, nota, rellotge, ...abans } = copia(f);
       substitueix(f, { id, tipus: 'lliure', fons, elements: elements.map((e) => ({ id: nouId(), ...e })), nota, rellotge, abans });
+      E.acabadaDePassar = { id, vella, nova: copia(f) };
       EDITOR.obre(f);
     } catch (e) {
       avis(`No s'ha pogut obrir l'editor: ${e.message}.`, true);
@@ -896,7 +900,13 @@
     canvi() { programaDesa(); pintaGuio(); refresca(); },
     envia: (f) => { enviaFitxa(f.id); },
     haObert: () => diguesOnSoc(),
-    tanca(f) { selecciona(troba(f.id) ? f.id : E.seleccio); },
+    tanca(f) {
+      // S'hi ha entrat per mirar i no s'ha tocat res: torna a ser la fitxa automàtica d'abans.
+      const p = E.acabadaDePassar;
+      E.acabadaDePassar = null;
+      if (p && p.id === f.id && troba(f.id) && CANVIS.igual(f, p.nova) && !(E.directe.id === f.id && E.directe.versio.tipus === 'lliure')) substitueix(f, p.vella);
+      selecciona(troba(f.id) ? f.id : E.seleccio);
+    },
     avis: (...a) => avis(...a),
   });
 
@@ -1282,7 +1292,7 @@
   function comparteix(m) {
     E.gent = [];
     E.xarxa = {};
-    E.compartit = m.compartit = new Compartit({
+    E.compartit = new Compartit({
       ...m.envia, sessio: m.info.id, nom: elMeuNom(), clau: CLAU, local: E.sessio, acord: m.acord,
       enAcord() { m.acord = E.compartit.acord; desaAviat(); },
       enCanvi: arribenCanvis,
@@ -1347,7 +1357,7 @@
       E.seleccio = [...E.ordre.slice(i + 1), ...E.ordre.slice(0, i).reverse()].find((id) => troba(id)) || (totes()[0] || { fitxa: {} }).fitxa.id || null;
       diguesOnSoc();
     }
-    if (E.edicio && !E.sessio.seccions.some((s) => s.id === E.edicio)) E.edicio = null;
+    if (E.edicio && E.edicio !== DADES_SESSIO && !E.sessio.seccions.some((s) => s.id === E.edicio)) E.edicio = null;
     pintaBarra();
     pintaGuio();
     pintaNota();
@@ -1611,6 +1621,7 @@
     a.remove();
     tancaMenu();
   });
+  $('#titol-sessio').addEventListener('click', () => { editaSeccio(DADES_SESSIO); $('#editor input').focus(); });
   $('#m-canvia').addEventListener('click', async () => {
     if (E.desaPendent) await desa();
     if (E.compartit) E.compartit.tanca();
@@ -1785,6 +1796,8 @@
       if (!s) { s = TEMA.plantilla(); await m.desaSessio(s); }
       CANVIS.normalitza(s);
       if (E.compartit) { E.compartit.tanca(); E.compartit = null; }
+      // Amb l'adreça de la sessió, recarregar hi torna i l'enllaç es pot passar.
+      if (m.tipus === 'web') history.replaceState(null, '', `#${m.info.id}`);
       E.magatzem = m;
       E.sessio = s;
       E.media.clear();
@@ -1812,7 +1825,7 @@
       $('#desat').textContent = { url: 'Només lectura', navegador: 'Es desa en aquest navegador', web: 'Es desa en aquest dispositiu' }[m.tipus] || `Carpeta: ${m.nom}`;
       if (m.envia) comparteix(m);
       if (m.precarrega) {
-        m.precarrega((n, total, errors) => {
+        m.precarrega(fitxersSessio(), (n, total, errors) => {
           E.baixat = n < total ? `Baixant per anar sense internet (${n}/${total})`
             : errors ? `Sense internet hi faltarien ${errors} fitxers` : 'Llest per anar sense internet';
           if (E.compartit) pintaXarxa(); else $('#desat').textContent = E.baixat;
@@ -1821,6 +1834,7 @@
     } catch (e) {
       $('#inici').hidden = false;
       $('#inici-avis').textContent = `No s'ha pogut obrir la sessió: ${e.message}`;
+      if (m.tipus === 'web') avis(`No s'ha pogut obrir la sessió: ${e.message}.`, true);
     }
   }
 
@@ -1853,24 +1867,117 @@
     $('#web-input').focus();
     return true;
   }
+  // Les sessions: les publicades (index.bin, que també serveixen sense connexió) i, si hi ha servidor, les seves,
+  // que són les bones. Sense connexió, les últimes que se'n van veure des d'aquest dispositiu.
+  const WEB = { clau: null, envia: null, publicades: [], servidor: [], dins: false };
+  const BD_CONTROL = `${CONFIG.id}-control`;
   async function llistaSessions(clau) {
-    let index;
     try {
       const r = await fetch('d/index.bin', { cache: 'no-cache' });
-      index = JSON.parse(await XIFRAT.text(clau, await r.arrayBuffer()));
+      const index = JSON.parse(await XIFRAT.text(clau, await r.arrayBuffer()));
+      Object.assign(WEB, { clau, envia: index.envia, publicades: index.sessions });
     } catch (e) {
       return false;   // clau d'un codi antic, o sense connexió ni còpia
     }
     $('#web-codi').hidden = true;
-    const ul = $('#web-sessions');
-    ul.replaceChildren(...index.sessions.map((s) => h('li', null, h('button', {
-      type: 'button', class: 'boto gran', onclick: () => obre(new MagatzemXifrat(clau, s, index.envia)),
-    }, [h('span', null, [s.etiqueta ? `${s.etiqueta}. ` : '', s.titol]), s.data ? h('span', { class: 'web-data' }, dataLlarga(s.data)) : null]))));
     $('#web-llista').hidden = false;
-    $('#web-qui').hidden = !index.envia;
+    $('#web-qui').hidden = !WEB.envia;
     $('#web-nom').value = localStorage.getItem(NOM) || '';
+    WEB.servidor = (await BD.get(BD_CONTROL, 'sessions').catch(() => null)) || [];
+    pintaSessions();
+    const volguda = decodeURIComponent(location.hash.slice(1));
+    let oberta = false;
+    const enllac = () => { const s = volguda && !oberta && (localStorage.getItem(NOM) || !WEB.envia) && sessionsWeb().find((x) => x.id === volguda); if (s) { oberta = true; obreWeb(s); } };
+    enllac();
+    if (WEB.envia) { await demanaSessions(); enllac(); }
     return true;
   }
+  async function demanaServidor(cami, cos) {
+    const r = await fetch(`${WEB.envia.url}/${cami}`, {
+      headers: { 'x-testimoni': WEB.envia.testimoni, ...(cos ? { 'content-type': 'application/json' } : {}) },
+      signal: AbortSignal.timeout(15000), ...(cos ? { method: 'POST', body: JSON.stringify(cos) } : {}),
+    });
+    const m = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(m.error || `HTTP ${r.status}`);
+    return m;
+  }
+  async function demanaSessions() {
+    try {
+      WEB.servidor = (await demanaServidor('sessions')).sessions;
+      WEB.dins = true;
+      BD.put(BD_CONTROL, 'sessions', WEB.servidor).catch(() => {});
+    } catch (e) { WEB.dins = false; }
+    pintaSessions();
+  }
+  function sessionsWeb() {
+    const totes_ = new Map(WEB.publicades.map((s) => [s.id, s]));
+    for (const s of WEB.servidor) totes_.set(s.id, { ...totes_.get(s.id), ...s });
+    // Per data, i les que encara no en tenen, al final.
+    return [...totes_.values()].sort((a, b) => (a.data || '9').localeCompare(b.data || '9') || a.titol.localeCompare(b.titol));
+  }
+  const obreWeb = (s) => obre(new MagatzemXifrat(WEB.clau, s, WEB.envia));
+  function pintaSessions() {
+    const nomDe = (s) => [s.etiqueta, s.titol].filter(Boolean).join('. ') || s.id;
+    const fila = (s) => h('li', null, [
+      h('button', { type: 'button', class: 'web-obre', onclick: () => obreWeb(s) }, [h('span', { class: 'web-titol' }, nomDe(s)), h('span', { class: 'web-data' }, s.data ? dataLlarga(s.data) : 'Sense data')]),
+      WEB.dins && h('span', { class: 'web-accions' }, [
+        !s.arxivada && h('button', { type: 'button', class: 'boto petit', 'aria-label': `Duplica ${nomDe(s)}`, onclick: () => obreNova(s.id) }, 'Duplica'),
+        h('button', { type: 'button', class: 'boto petit', 'aria-label': `${s.arxivada ? 'Recupera' : 'Arxiva'} ${nomDe(s)}`, onclick: () => arxiva(s, !s.arxivada) }, s.arxivada ? 'Recupera' : 'Arxiva'),
+      ]),
+    ]);
+    const sessions = sessionsWeb();
+    const vives = sessions.filter((s) => !s.arxivada);
+    const velles = sessions.filter((s) => s.arxivada);
+    $('#web-sessions').replaceChildren(...vives.map(fila), ...(vives.length ? [] : [h('li', { class: 'web-buida' }, "Encara no n'hi ha cap. Comença'n una.")]));
+    $('#web-arxiu').hidden = !velles.length;
+    $('#web-arxiu summary').textContent = `Arxivades (${velles.length})`;
+    $('#web-arxivades').replaceChildren(...velles.map(fila));
+    $('#web-nova').disabled = !WEB.dins;
+    $('#web-nova').hidden = !WEB.envia;
+    $('#web-fora').hidden = !WEB.envia || WEB.dins;
+  }
+  async function arxiva(s, arxivada) {
+    try {
+      await demanaServidor(`sessions/${s.id}`, { arxivada });
+      if (arxivada) avisBotons(`Arxivada: ${s.titol}.`, [['Desfés', () => arxiva(s, false)]], 7000);
+    } catch (e) { avis(`No s'ha pogut fer: ${e.message}.`, true); }
+    demanaSessions();
+  }
+  // Sessió nova. «de»: la que es duplica.
+  function obreNova(de = '') {
+    const sessions = sessionsWeb();
+    const f = $('#nova');
+    f.hidden = false;
+    $('#web-llista').hidden = true;
+    $('#nova-de').replaceChildren(h('option', { value: '' }, "L'estructura de sempre, buida"), ...sessions.map((s) => h('option', { value: s.id }, `Una còpia de: ${[s.etiqueta, s.titol].filter(Boolean).join('. ')}`)));
+    $('#nova-de').value = de;
+    $('#nova-titol').value = '';
+    $('#nova-data').value = '';
+    // L'etiqueta següent: «Sessió 1» i «Sessió 2» proposen «Sessió 3».
+    const nums = sessions.map((s) => /^(.*?)(\d+)\s*$/.exec(s.etiqueta || '')).filter(Boolean);
+    const ultim = nums.sort((a, b) => b[2] - a[2])[0];
+    $('#nova-etiqueta').value = ultim ? `${ultim[1]}${Number(ultim[2]) + 1}` : TEMA.plantilla().etiqueta || '';
+    $('#nova-error').textContent = '';
+    $('#nova-titol').focus();
+  }
+  function tancaNova() { $('#nova').hidden = true; $('#web-llista').hidden = false; }
+  $('#web-nova').addEventListener('click', () => obreNova());
+  $('#nova-cancela').addEventListener('click', tancaNova);
+  $('#nova').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const [titol, etiqueta, data, de] = ['titol', 'etiqueta', 'data', 'de'].map((k) => $(`#nova-${k}`).value.trim());
+    const b = $('#nova-crea');
+    b.disabled = true;
+    $('#nova-error').textContent = '';
+    try {
+      const { id } = await demanaServidor('sessions', { titol, etiqueta, data, per: elMeuNom(), ...(de ? { de } : { sessio: TEMA.plantilla() }) });
+      tancaNova();
+      await obreWeb({ id, titol, etiqueta, data });
+      demanaSessions();
+    } catch (err) { $('#nova-error').textContent = `No s'ha pogut crear: ${err.message}.`; }
+    b.disabled = false;
+  });
+
   $('#web-codi').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('#web-error').textContent = 'Comprovant el codi…';

@@ -15,7 +15,7 @@
 <header class="barra">
   <div class="barra-sessio">
     <span class="barra-activitat" id="activitat"></span>
-    <span class="barra-titol" id="titol-sessio"></span>
+    <button type="button" class="barra-titol" id="titol-sessio" title="Canvia el títol, la data i l'etiqueta"></button>
   </div>
   <div class="barra-accions">
     <button type="button" id="b-pantalla" class="boto">Obre la pantalla</button>
@@ -151,8 +151,28 @@
         <label id="web-qui" class="web-qui" hidden>El teu nom, perquè els altres vegin què edites
           <input id="web-nom" type="text" autocomplete="given-name" maxlength="40"></label>
         <ul id="web-sessions" class="web-sessions"></ul>
+        <div class="inici-botons">
+          <button type="button" id="web-nova" class="envia" hidden>Sessió nova</button>
+        </div>
+        <p id="web-fora" hidden>Sense connexió amb el servidor: pots obrir les que ja tens en aquest dispositiu, però no
+        crear-ne ni arxivar-ne.</p>
+        <details id="web-arxiu" class="web-arxiu" hidden><summary></summary><ul id="web-arxivades" class="web-sessions"></ul></details>
         <button type="button" id="web-surt" class="boto">Surt i oblida el codi en aquest dispositiu</button>
       </div>
+      <form id="nova" class="nova" hidden>
+        <h2>Sessió nova</h2>
+        <label class="camp"><span>Títol</span><input id="nova-titol" type="text" maxlength="200" required autocomplete="off"></label>
+        <div class="nova-fila">
+          <label class="camp"><span>Etiqueta</span><input id="nova-etiqueta" type="text" maxlength="60" autocomplete="off"></label>
+          <label class="camp"><span>Data (si ja se sap)</span><input id="nova-data" type="date"></label>
+        </div>
+        <label class="camp"><span>Comença amb</span><select id="nova-de"></select></label>
+        <div class="inici-botons">
+          <button type="submit" id="nova-crea" class="envia">Crea-la</button>
+          <button type="button" id="nova-cancela" class="boto gran">Cancel·la</button>
+        </div>
+        <p id="nova-error" class="inici-avis" role="alert"></p>
+      </form>
     </div>
   </div>
 </div>

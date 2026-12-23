@@ -118,23 +118,35 @@ class MagatzemXifrat {
     this.clau = clau;
     this.info = info;           // { id, titol, etiqueta, data, fitxer, revisio }
     this.envia = envia || null; // { url, testimoni }: el servidor (eines/servidor.mjs)
-    this.compartit = null;      // la connexió, quan n'hi ha
     this.acord = null;
-    this.nom = info.titol;
+    this.nom = info.id;
     this.tipus = 'web';
     this.bd = `${CONFIG.id}-web`;
     this.prefix = `${info.id}/`;
     this.mediaPublicada = {};
   }
-  async llegeixSessio() {
+  // La versió publicada, xifrada. Una sessió creada a la web encara no en té.
+  async llegeixPublicada() {
+    if (!this.info.fitxer) return null;
     const r = await fetch(this.info.fitxer);
     if (!r.ok) throw new Error(`no s'ha pogut baixar la sessió (${r.status})`);
     const publicada = JSON.parse(await XIFRAT.text(this.clau, await r.arrayBuffer()));
     this.mediaPublicada = publicada._media || {};
     delete publicada._media;
-    CANVIS.normalitza(publicada);
+    return CANVIS.normalitza(publicada);
+  }
+  delServidor(cami) { return fetch(`${this.envia.url}/s/${this.info.id}/${cami}`, { headers: { 'x-testimoni': this.envia.testimoni } }); }
+  async llegeixSessio() {
     const local = await BD.get(this.bd, this.prefix + 'sessio');
+    const publicada = await this.llegeixPublicada().catch((e) => { if (local && local.acord) return null; throw e; });
     if (this.envia) {
+      if (!publicada && !(local && local.acord)) {
+        const r = await this.delServidor('sessio').catch(() => null);
+        if (!r || !r.ok) throw new Error("cal connexió per obrir-la la primera vegada en aquest dispositiu");
+        const { sessio } = await r.json();
+        this.acord = CANVIS.copia(sessio);
+        return sessio;
+      }
       // Una còpia d'abans que hi hagués servidor es pot aprofitar si se sap de quina versió partia.
       this.acord = (local && (local.acord || (local.base === this.info.revisio && publicada))) || CANVIS.copia(publicada);
       if (local && (local.acord || local.base === this.info.revisio)) return local.sessio;
@@ -162,8 +174,10 @@ class MagatzemXifrat {
   desaMedia(nom, blob) { return BD.put(this.bd, this.prefix + 'media/' + nom, blob); }
   // Un fitxer que ha posat algú altre: es baixa del servidor i es queda aquí, per quan no hi hagi connexió.
   async baixaCompartida(nom) {
-    if (!this.compartit) throw new Error('No hi és');
-    const f = new File([await this.compartit.baixa(nom)], nom, { lastModified: 0 });
+    if (!this.envia) throw new Error('No hi és');
+    const r = await this.delServidor(`media/${encodeURIComponent(nom)}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const f = new File([await r.blob()], nom, { type: r.headers.get('content-type') || '', lastModified: 0 });
     await this.desaMedia(nom, f);
     return f;
   }
@@ -172,19 +186,26 @@ class MagatzemXifrat {
     return !!this.mediaPublicada[nom] || !!(await BD.get(this.bd, this.prefix + 'media/' + nom));
   }
   // Desa l'app i tots els fitxers de la sessió a la còpia de sw.js (mateix nom de memòria), des de la
-  // pàgina mateixa: no cal esperar que sw.js ja controli la pàgina. Torna quants no s'han pogut desar.
-  async precarrega(progres) {
-    if (!('caches' in window)) return -1;
+  // pàgina mateixa: no cal esperar que sw.js ja controli la pàgina. Els que no són a la versió publicada es baixen
+  // del servidor. noms: els que fa servir la sessió. progres(fets, total, errors).
+  async precarrega(noms, progres) {
+    if (!('caches' in window)) return;
     const cache = await caches.open(`${CONFIG.id}-v1`);
     let app = [];
     try { app = await (await fetch('app-fitxers.json', { cache: 'no-cache' })).json(); } catch (e) { /* sense llista */ }
-    const fitxers = [...app, this.info.fitxer, 'd/index.bin', ...Object.values(this.mediaPublicada).map((m) => m.f)];
+    const fitxers = [...app, this.info.fitxer, 'd/index.bin', ...Object.values(this.mediaPublicada).map((m) => m.f)].filter(Boolean);
+    const falten = [];
+    for (const nom of noms) if (!(await this.existeixMedia(nom))) falten.push(nom);
+    const total = fitxers.length + falten.length;
     let n = 0;
     let errors = 0;
     for (const f of fitxers) {
       try { await cache.add(new Request(f, { cache: 'reload' })); } catch (e) { errors++; }
-      progres(++n, fitxers.length, errors);
+      progres(++n, total, errors);
     }
-    return errors;
+    for (const nom of falten) {
+      try { await this.baixaCompartida(nom); } catch (e) { errors++; }
+      progres(++n, total, errors);
+    }
   }
 }

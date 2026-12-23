@@ -162,11 +162,6 @@ globalThis.Compartit = class {
 
   // ---------- Fitxers ----------
   urlMedia(nom) { return `${this.base}/media/${encodeURIComponent(nom)}`; }
-  async baixa(nom) {
-    const r = await fetch(this.urlMedia(nom), { headers: this.capcal });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r.blob();
-  }
   // Puja, d'un en un, els fitxers que surten a la sessió, que són aquí i que el servidor encara no té.
   async puja() {
     if (this.pujant || !this.dins()) return;
