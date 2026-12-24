@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Taula de control</title>
+<title>Tapestry</title>
 <link rel="stylesheet" href="motor/control.css">
 <link rel="stylesheet" href="motor/llenc.css">
 <link rel="stylesheet" href="motor/editor.css">
@@ -12,12 +12,14 @@
 <link rel="stylesheet" href="motor/moderador.css">
 <link rel="stylesheet" href="motor/cerca.css">
 <link rel="stylesheet" href="motor/documents.css">
+<link rel="stylesheet" href="motor/projecte.css">
 <script src="config.js"></script>
 </head>
 <body>
 
 <header class="barra">
   <div class="barra-sessio">
+    <div id="cami-projecte" class="cami-projecte" hidden></div>
     <span class="barra-activitat" id="activitat"></span>
     <button type="button" class="barra-titol" id="titol-sessio" title="Canvia el títol, la data i l'etiqueta"></button>
   </div>
@@ -49,6 +51,7 @@
   <nav id="guio" class="guio" aria-label="Guió de la sessió"></nav>
 
   <section class="columna" aria-label="Preparat">
+    <div id="avis-projecte" class="avis-projecte" role="status" hidden></div>
     <div class="marc marc-preparat">
       <span class="pestanya">Preparat</span>
       <div class="monitor"><iframe id="if-prep" src="pantalla.html?mini" tabindex="-1" title="Vista prèvia del que està preparat"></iframe></div>
@@ -63,7 +66,10 @@
         <button type="button" id="r-envia" class="boto vermell" title="Ctrl+Enter">Envia ja</button>
       </div>
     </form>
-    <button type="button" id="b-cerca" class="boto" aria-keyshortcuts="F">Busca una imatge o un vídeo <kbd>F</kbd></button>
+    <div class="fila-afegir">
+      <button type="button" id="b-projecte" class="boto" aria-keyshortcuts="J" hidden>Afegeix del projecte <kbd>J</kbd></button>
+      <button type="button" id="b-cerca" class="boto" aria-keyshortcuts="F">Busca una imatge o un vídeo <kbd>F</kbd></button>
+    </div>
     <div id="editor" class="editor"></div>
     <p class="pista">Per afegir imatges o vídeos al bloc, enganxa'ls (Ctrl+V) o arrossega'ls a qualsevol lloc d'aquesta finestra.</p>
   </section>
@@ -131,6 +137,7 @@
 </div>
 
 <dialog id="d-cerca" class="cerca" aria-label="Cercador"></dialog>
+<dialog id="d-projecte" class="cerca" aria-label="Fitxers del projecte"></dialog>
 
 <dialog id="d-pantalla" class="dialeg" aria-labelledby="dp-titol">
   <h2 id="dp-titol">Projecta des d'un altre ordinador</h2>
@@ -224,6 +231,7 @@
 <script src="motor/troba.js"></script>
 <script src="motor/cerca.js"></script>
 <script src="motor/documents.js"></script>
+<script src="motor/projecte.js"></script>
 <script src="motor/control.js"></script>
 </body>
 </html>

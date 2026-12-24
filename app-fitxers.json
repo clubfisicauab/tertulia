@@ -57,6 +57,8 @@
  "motor/pantalla.css",
  "motor/pantalla.js",
  "motor/pissarra.js",
+ "motor/projecte.css",
+ "motor/projecte.js",
  "motor/relator.css",
  "motor/relator.js",
  "motor/remot.js",

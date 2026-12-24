@@ -464,7 +464,7 @@
     switch (f.tipus) {
       case 'portada': return E.sessio.titol;
       case 'pregunta': case 'pregunta-temps': case 'text': return f.text;
-      case 'imatge': case 'video': return f.peu || f.media;
+      case 'imatge': case 'video': return f.peu || (f.origen && f.origen.cami.split('/').pop()) || f.media;
       case 'llista': return f.titol;
       case 'recollides': return f.titol || ACTIVITAT.textos.recollides;
       case 'temporitzador': return 'Temporitzador a tota pantalla';
@@ -510,7 +510,8 @@
   }
   function nodeFitxa(f) {
     const text = resum(f);
-    return node(`f ${f.id}`, [etiqueta(f), text, E.nous.has(f.id)], f, () => h('button', {
+    const origen = PROJECTE.deFitxa(f);
+    return node(`f ${f.id}`, [etiqueta(f), text, E.nous.has(f.id), origen], f, () => h('button', {
       type: 'button', class: 'g-fitxa', 'data-id': f.id, draggable: 'true',
       onclick: () => selecciona(f.id, false),
       ondblclick: () => { selecciona(f.id, false); enviaPreparat(); },
@@ -520,6 +521,7 @@
         text || 'Per omplir',
         E.nous.has(f.id) ? h('span', { class: 'g-nou' }, 'nou') : null,
       ]),
+      origen && h('span', { class: `g-origen${origen.vella ? ' vella' : ''}` }, origen.text),
     ]));
   }
   function nodeAfegeix(s) {
@@ -655,7 +657,7 @@
   function formaEditor() {
     if (E.edicio) return `bloc ${E.edicio}`;
     const r = troba(E.seleccio);
-    return r ? JSON.stringify([ESTIL.idDe(E.sessio.estil), r.fitxa.id, r.fitxa.tipus, !!r.fitxa.bucle, !!r.fitxa.abans, teTemps(r.fitxa), textsDe(r.fitxa).map((e) => e.id)]) : '';
+    return r ? JSON.stringify([ESTIL.idDe(E.sessio.estil), r.fitxa.id, r.fitxa.tipus, !!r.fitxa.bucle, !!r.fitxa.abans, teTemps(r.fitxa), PROJECTE.deFitxa(r.fitxa), textsDe(r.fitxa).map((e) => e.id)]) : '';
   }
   function pintaEditor() {
     const ed = $('#editor');
@@ -708,6 +710,8 @@
       ed.append(camp(f, 'rellotge', 'Rellotge petit al racó', 'select', () => { alDirecte(f, (v) => { v.rellotge = f.rellotge; }); canvi(); }, RELLOTGE));
     }
     if (f.media) ed.append(h('p', { class: 'fitxer' }, /^https?:/.test(f.media) ? `Enllaç: ${f.media}` : `Fitxer: media/${f.media}`));
+    const origen = PROJECTE.deFitxa(f);
+    if (origen) ed.append(h('div', { class: 'pr-fila' }, [h('p', { class: 'fitxer' }, `${origen.text}.`), h('button', { type: 'button', class: 'boto petit', title: 'La fitxa es queda la imatge que té, i ja no avisarà si el fitxer canvia', onclick: () => PROJECTE.desenllaca(f) }, 'Desenllaça-la')]));
     ed.append(camp(f, 'nota', "Nota per a qui porta l'ordinador (no surt a la pantalla)", 'text', () => canviFitxa(f)));
     ed.append(h('div', { class: 'editor-botons' }, [
       h('button', { type: 'button', class: 'boto', onclick: () => mou(f.id, -1) }, 'Puja'),
@@ -873,6 +877,7 @@
     if (esperen.has(f.id)) return;                     // ja s'hi està passant (doble clic)
     try {
       const { elements, fons } = await descompon(f.id);
+      for (const e of f.origen ? elements : []) if (e.media === f.media) e.origen = copia(f.origen);
       const vella = copia(f);
       const { id, nota, rellotge, ...abans } = copia(f);
       substitueix(f, { id, tipus: 'lliure', fons, elements: elements.map((e) => ({ id: nouId(), ...e })), nota, rellotge, abans });
@@ -1200,7 +1205,7 @@
       const dades = { tipus, media: nom, peu: '', ...mes };
       if (tipus === 'video' && (await duradaVideo(file)) < 20) dades.bucle = true;
       darrera = posada = afegeix(desti.seccio, dades, darrera, false).id;
-      avis(`Afegit a ${desti.seccio.nom}: ${nom}`);
+      avis(`Afegit a ${desti.seccio.nom}: ${mes && mes.origen ? mes.origen.cami.split('/').pop() : nom}`);
     }
     return posada;                                     // l'última, o null si no se n'ha pogut posar cap
   }
@@ -1283,6 +1288,34 @@
     if (!r || !r.ok) throw Object.assign(new Error('servidor'), { avis: r ? '' : 'Els vídeos de YouTube es busquen des de la web compartida, no des d\'una carpeta.' });
     return (await r.json()).resultats;
   }
+  // Un fitxer que ve de fora i pot trigar. «dades»: el que ja se'n sap.
+  async function portaFitxer(fes, dades, enviaLa, titol) {
+    const posa = destiFitxers();
+    const d = h('div', { class: 'avis-c' }, `Portant «${titol}»…`);
+    $('#avisos').append(d);
+    try {
+      const id = await posa([await fes()], dades);
+      if (enviaLa && id && E.seleccio === id) await enviaPreparat();
+    } catch (e) {
+      avis(`No s'ha pogut portar «${titol}»: ${e instanceof TypeError || e.name === 'TimeoutError' ? 'no hi ha connexió' : e.message}.`, true);
+    } finally { d.remove(); }
+  }
+  // ---------- El projecte d'on ve la sessió ----------
+  PROJECTE.munta({
+    fitxes: () => (E.sessio ? totes().map((x) => x.fitxa) : []),
+    posa: (titol, fes, dades) => portaFitxer(fes, dades, false, titol),
+    // «desa»: el que ha canviat és la sessió, i no només el que se'n sap.
+    haCanviat(desa_) {
+      if (!E.sessio) return;
+      if (desa_) programaDesa();
+      pintaGuio();
+      if (E.forma !== formaEditor()) pintaEditor();
+      if (desa_) refresca();
+      pintaActualitza();
+    },
+    desaFitxer, avis: (...a) => avis(...a),
+    projectant: () => !!(E.pantalla && !E.pantalla.closed),
+  });
   CERCA.munta($('#d-cerca'), {
     sessio: () => E.sessio,
     potEnviar: () => !EDITOR.obert(),
@@ -1316,17 +1349,7 @@
       selecciona(r.fitxa, false);
       if (enviaLa) await enviaPreparat();
     },
-    async posa(fes, dades, enviaLa, titol) {
-      const posa = destiFitxers();
-      const d = h('div', { class: 'avis-c' }, `Portant «${titol}»…`);
-      $('#avisos').append(d);
-      try {
-        const id = await posa([await fes()], dades);
-        if (enviaLa && id && E.seleccio === id) await enviaPreparat();
-      } catch (e) {
-        avis(`No s'ha pogut portar «${titol}»: ${e instanceof TypeError || e.name === 'TimeoutError' ? 'no hi ha connexió' : e.message}.`, true);
-      } finally { d.remove(); }
-    },
+    posa: portaFitxer,
   });
   $('#b-cerca').addEventListener('click', CERCA.obre);
 
@@ -1488,13 +1511,15 @@
         // Si mentre no hi havia connexió s'ha portat una pantalla des d'aquí, mana el que s'hi veu ara.
         const mana = (E.fetSol && (E.projecta || portoJo() || !m.moment)) || haviaPendent;
         E.fetSol = false;
+        PROJECTE.repassa();
         if (mana) { comparteixPart('pantalla', true); comparteixPart('temps', true); } else adoptaTot(m);
         pintaPorta();
       },
       enMoment: adoptaPart,
       enNegat(m) { Object.assign(E, { porten: m.porten, obert: m.obert }); adoptaTot(m); pintaPorta(); },
       enOrdre(m) {
-        if (m.t === 'video' && m.de !== E.compartit.client) for (const w of finestresDirecte()) envia(w, { t: 'video', ...m.ordre });
+        if (m.t === 'origens') PROJECTE.repMarques(m);
+        else if (m.t === 'video' && m.de !== E.compartit.client) for (const w of finestresDirecte()) envia(w, { t: 'video', ...m.ordre });
         else if (m.t === 'video-estat') { E.videoRemot = Date.now(); E.videoEstat = m.estat; pintaVideo(); } else if (m.t === 'demana' && m.clau !== CLAU && portoJo()) {
           avisBotons(`${m.nom} demana la pantalla.`, [['Que la porti també', () => torn('afegeix', m.clau)], ['Passa-la', () => torn('passa', m.clau)], ['Ara no']], 30000);
         }
@@ -1536,6 +1561,7 @@
     pintaBarra();
     pintaGuio();
     pintaNota();
+    PROJECTE.pintaAvis();
     if (E.forma === formaEditor()) posaCamps($('#editor')); else pintaEditor();
     if (E.formaRelator === formaRelator()) posaCamps($('#relator')); else pintaRelator();
     pintaTemps();
@@ -1745,7 +1771,7 @@
     $('#titol-sessio').textContent = E.sessio.titol;
     $('#b-repos').classList.toggle('actiu', E.directe.especial === 'repos');
     $('#b-negre').classList.toggle('actiu', E.directe.especial === 'negre');
-    document.title = `Taula: ${E.sessio.titol}`;
+    document.title = `${E.sessio.titol} · ${CONFIG.nom}`;
   }
   function pintaTot() {
     pintaBarra();
@@ -1910,6 +1936,7 @@
     const k = e.key.toLowerCase();
     if (k === 'p') { e.preventDefault(); $('#r-text').focus(); return; }
     if (k === 'f') { e.preventDefault(); CERCA.obre(); return; }
+    if (k === 'j' && PROJECTE.actiu()) { e.preventDefault(); PROJECTE.obre(); return; }
     const accions = {
       delete: () => { if (E.seleccio && !E.edicio) elimina(E.seleccio); },
       enter: enviaPreparat, arrowdown: () => mouSeleccio(1), arrowup: () => mouSeleccio(-1),
@@ -1972,6 +1999,7 @@
       if (!s) { s = ACTIVITAT.plantilla(); await m.desaSessio(s); }
       CANVIS.normalitza(s);
       if (E.compartit) { E.compartit.tanca(); E.compartit = null; }
+      PROJECTE.surt();
       E.magatzem = m;
       E.sessio = s;
       E.media.clear();
@@ -2002,6 +2030,7 @@
       if (Object.hasOwn(VISTES, paper || '')) obreVista(paper);
       else { posaAdreca(); $('#papers').hidden = !matchMedia('(max-width: 700px)').matches; }
       if (m.envia) comparteix(m);
+      if (WEB.pont && m.tipus === 'web' && WEB.pont.sessio === m.info.id) PROJECTE.entra(WEB.pont);
       if (m.precarrega) {
         m.precarrega(fitxersSessio(), (n, total, errors) => {
           E.baixat = n < total ? `Baixant per anar sense internet (${n}/${total})`
@@ -2028,8 +2057,12 @@
   $('#b-navegador').addEventListener('click', () => obre(new MagatzemNavegador()));
 
   // ---------- Versió web: codi d'accés i sessions xifrades ----------
+  const PONT = `${CONFIG.id}-pont`;
   let clausWeb = null;
   async function iniciaWeb() {
+    // #<sessió>/<vista>~<testimoni>: ve d'un projecte del Weft. El testimoni no es queda a l'adreça.
+    const [adreca, pont] = location.hash.slice(1).split('~');
+    if (pont) { sessionStorage.setItem(PONT, pont); history.replaceState(null, '', `#${adreca}`); }
     try {
       const r = await fetch('claus.json', { cache: 'no-cache' });
       if (!r.ok) return false;
@@ -2047,7 +2080,8 @@
   }
   // Les sessions: les publicades (index.bin, que també serveixen sense connexió) i, si hi ha servidor, les seves,
   // que són les bones. Sense connexió, les últimes que se'n van veure des d'aquest dispositiu.
-  const WEB = { clau: null, envia: null, publicades: [], servidor: [], dins: false };
+  // «pont»: si s'hi ha entrat des d'un projecte del Weft (projecte.js).
+  const WEB = { pont: null, clau: null, envia: null, publicades: [], servidor: [], dins: false };
   const BD_CONTROL = `${CONFIG.id}-control`;
   async function llistaSessions(clau) {
     try {
@@ -2065,12 +2099,23 @@
     pintaSessions();
     const [volguda, paper] = decodeURIComponent(location.hash.slice(1)).split('/');
     Object.assign(WEB, { volguda, paper });
+    const pont = sessionStorage.getItem(PONT);
+    if (pont && WEB.envia) {
+      WEB.pont = await PROJECTE.qui(WEB.envia.url, pont).catch(() => null);
+      if (WEB.pont && WEB.pont.usuari && !localStorage.getItem(NOM)) { localStorage.setItem(NOM, WEB.pont.usuari); $('#web-nom').value = WEB.pont.usuari; }
+      if (!WEB.pont) avis('No es pot arribar al projecte: la sessió s\'obre sense els seus fitxers.', true);
+    }
     let oberta = false;
     // Si encara no se sap qui és, s'espera que escrigui el nom i triï: la llista pot arribar quan el té a mitges.
     const saQuiEs = !!localStorage.getItem(NOM) || !WEB.envia;
     const enllac = () => { const s = volguda && !oberta && !E.sessio && saQuiEs && sessionsWeb().find((x) => x.id === volguda); if (s) { oberta = true; obreWeb(s, paper); } };
     enllac();
     if (WEB.envia) { await demanaSessions(); enllac(); }
+    // Les sessions dels projectes no surten a la llista de l'equip: s'hi entra amb l'enllaç.
+    if (volguda && !oberta && saQuiEs && WEB.dins) {
+      const s = await demanaServidor(`s/${encodeURIComponent(volguda)}/sessio`).catch(() => null);
+      if (s && !E.sessio) obreWeb({ id: volguda, titol: s.sessio.titol, etiqueta: s.sessio.etiqueta, data: s.sessio.data, estil: s.sessio.estil }, paper);
+    }
     return true;
   }
   async function demanaServidor(cami, cos) {

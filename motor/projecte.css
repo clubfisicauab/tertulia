@@ -1,0 +1,25 @@
+/* La sessió oberta des d'un projecte del Weft (projecte.js) */
+.cami-projecte { display: flex; align-items: center; gap: 12px; flex: none; }
+.cami-projecte a { color: inherit; text-decoration: none; }
+.pr-casa { display: flex; align-items: center; gap: 8px; font: 600 20px/1 var(--font-titol); }
+.pr-apps { flex: none; }
+.pr-apps > * { display: flex; align-items: center; min-height: 28px; padding: 2px 11px; border-radius: 7px; color: var(--gris); font-size: 13px; font-weight: 500; }
+.pr-apps > a:hover { color: var(--tinta); }
+.pr-apps [aria-current] { background: var(--paper-3); color: var(--tinta); }
+.pr-molla { color: var(--gris); white-space: nowrap; }
+.pr-molla a:hover { color: var(--tinta); text-decoration: underline; text-underline-offset: 3px; }
+.barra-sessio:has(#cami-projecte:not([hidden])) { align-items: center; }
+
+.avis-projecte { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 12px 10px 14px; border-radius: var(--radi); background: var(--nota-suau); }
+.avis-projecte p { margin: 0; }
+.g-origen { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gris); font-size: 12px; }
+.g-origen.vella { color: light-dark(#7a4f00, var(--nota)); font-weight: 500; }
+.pr-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.pr-fila .fitxer { margin: 0; }
+.pr-tipus { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gris); font-weight: 600; }
+.pr-buit { padding: 24px 0; }
+.c-imatge img:not([hidden]) { position: relative; background: #fff; }
+.fila-afegir { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.barra-sessio:has(#cami-projecte:not([hidden])) .barra-titol { min-width: 8em; }
+@media (max-width: 1500px) { .pr-casa span { display: none; } .barra:has(#cami-projecte:not([hidden])) .desat:not(.fora) { max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cami-projecte { gap: 8px; } .pr-molla a { display: inline-block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; } }
+@media (max-width: 600px) { .avis-projecte { flex-direction: column; align-items: stretch; } .cami-projecte { flex-wrap: wrap; } }

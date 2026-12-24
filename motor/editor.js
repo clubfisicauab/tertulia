@@ -196,12 +196,12 @@ window.EDITOR = (() => {
     return posa({ ...dades, w: arrodoneix(w), h: arrodoneix((w * mh) / mw) }, punt);
   }
   // Un fitxer que ja és a la sessió. L'autor, si se sap, va en un text petit just a sota de la imatge.
-  async function afegeixMedia(mena, nom, font, punt = null) {
+  async function afegeixMedia(mena, nom, font, punt = null, origen = undefined) {
     const meva = f;
     const media = await D.mitja(nom);
     if (!media || f !== meva) return;
     mitjans.set(nom, media);
-    const e = await posaImatge({ mena, media: nom }, COMU.url(media), punt);
+    const e = await posaImatge({ mena, media: nom, ...(origen && { origen }) }, COMU.url(media), punt);
     if (!e || !font) return;
     const t = posa({ mena: 'text', lletra: 'peu', mida: 1.4, w: Math.max(12, e.w), text: font });
     t.x = e.x;
@@ -218,7 +218,7 @@ window.EDITOR = (() => {
       if (!mena) { D.avis(`${file.name || 'Aquest fitxer'} no és una imatge ni un vídeo.`, true); continue; }
       const nom = await D.desaFitxer(file);
       if (!nom || f !== meva) return;
-      await afegeixMedia(mena, nom, mes.font, punt);
+      await afegeixMedia(mena, nom, mes.font, punt, mes.origen);
     }
   }
   function posaPeca(p, punt) {
@@ -641,7 +641,7 @@ window.EDITOR = (() => {
   function nomDe(e) {
     if (e.mena === 'text') return e.camp ? CAMPS[e.camp][0] : e.text || 'Text buit';
     if (e.mena === 'forma') return NOM_FORMA[e.forma];
-    return (e.media || e.peca || 'Lloc per a una imatge').split('/').pop();
+    return ((e.origen && e.origen.cami) || e.media || e.peca || 'Lloc per a una imatge').split('/').pop();
   }
 
   function pintaPanell() {
