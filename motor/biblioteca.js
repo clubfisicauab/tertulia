@@ -1,5 +1,5 @@
 // Biblioteques d'estil: carpetes amb retalls, logos, fons, lletres i colors per fer servir a les fitxes
-// lliures. La del tema ve amb l'app (TEMA.biblioteca i TEMA.colors). Les altres són carpetes de
+// lliures. Les dels estils venen amb l'app («biblioteca» i «colors», mira estils.js). Les altres són carpetes de
 // l'ordinador: les imatges s'agrupen per subcarpeta, i un «colors.txt» amb codis #rrggbb és la paleta.
 // El que es posa en una fitxa es copia a la sessió: la carpeta no cal per projectar.
 'use strict';
@@ -8,11 +8,12 @@ window.BIBLIOTECA = (() => {
   const LLETRA = /\.(woff2?|ttf|otf)$/i;
   const nomNet = (n) => n.replace(/\.\w+$/, '').replace(/[-_]+/g, ' ').replace(/['"\\]/g, '');
 
-  function delTema() {
+  function deEstil(id) {
+    const e = ESTIL.de(id);
     return {
-      nom: TEMA.nom, colors: TEMA.colors || [], lletres: [],
-      grups: (TEMA.biblioteca || []).map((g) => ({
-        nom: g.nom, peces: g.peces.map((p) => ({ nom: nomNet(p.split('/').pop()), peca: p, src: CONFIG.ruta + p })),
+      nom: e.nom, colors: e.colors || [], lletres: [],
+      grups: (e.biblioteca || []).map((g) => ({
+        nom: g.nom, peces: g.peces.map((p) => ({ nom: nomNet(p.split('/').pop()), peca: ESTIL.ref(id, p), src: ESTIL.ruta(ESTIL.ref(id, p)) })),
       })),
     };
   }
@@ -74,5 +75,5 @@ window.BIBLIOTECA = (() => {
     });
   }
 
-  return { delTema, recordades, obreRecordada, tria };
+  return { deEstil, recordades, obreRecordada, tria };
 })();

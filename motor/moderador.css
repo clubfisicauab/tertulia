@@ -1,12 +1,12 @@
 /* La vista del moderador. La capçalera, el cos i les ajudes són els del relator (relator.css) */
-.mo-temps { position: sticky; top: 46px; z-index: 2; padding: 10px 16px 14px; background: var(--paper); border-bottom: 2px solid var(--tinta); text-align: center; }
+.mo-temps { position: sticky; top: 52px; z-index: 2; padding: 10px 16px 14px; background: var(--paper); border-bottom: 1px solid var(--vora); text-align: center; }
 .mo-temps p { margin: 0; }
-.mo-temps.poc { background: var(--nota); }
-.mo-temps.fi { background: var(--viu); color: var(--paper); }
-.mo-bloc { font-weight: 700; }
-.mo-digits { font-size: min(30vw, 150px); font-weight: 800; line-height: 1; white-space: nowrap; }
+.mo-temps.poc { background: var(--nota); color: var(--sobre-nota); }
+.mo-temps.fi { background: var(--viu); color: var(--sobre-viu); }
+.mo-bloc { font-weight: 500; }
+.mo-digits { font-size: min(30vw, 150px); font-weight: 700; line-height: 1; white-space: nowrap; }
 .mo-digits.llarg { font-size: min(24vw, 150px); }       /* cent minuts o més */
-.mo-que { min-height: 1.4em; font-size: 18px; font-weight: 700; }
+.mo-que { min-height: 1.4em; font-size: 18px; font-weight: 600; }
 .mo-botons { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; max-width: 480px; margin: 8px auto 0; }
 .mo-botons .boto { min-height: 48px; color: var(--tinta); font-size: 17px; }
 .moderador section { display: flex; flex-direction: column; gap: 8px; }
@@ -18,13 +18,13 @@
 .mo-cap h2 { flex: 1; }
 .mo-pas { width: 48px; min-height: 44px; padding: 0; font-size: 24px; line-height: 1; }
 .mo-pas:disabled { opacity: .35; }
-.mo-fitxa { display: flex; justify-content: space-between; gap: 12px; color: var(--gris); font-weight: 700; }
-.mo-text { font-size: 18px; font-weight: 600; }
-.mo-despres { padding: 14px; background: var(--paper); border-left: 6px solid var(--preparat); }
-.mo-porta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--paper); }
+.mo-fitxa { display: flex; justify-content: space-between; gap: 12px; color: var(--gris); font-weight: 500; }
+.mo-text { font-size: 18px; font-weight: 500; }
+.mo-despres { padding: 14px; background: var(--paper); border: 1px solid var(--vora); border-radius: var(--radi); box-shadow: inset 5px 0 0 var(--preparat); }
+.mo-porta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--vora); border-radius: var(--radi); background: var(--paper); }
 .mo-porta .boto { min-height: 44px; }
 .mo-ajudes { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
-.mo-ajudes dt { font-weight: 800; }
+.mo-ajudes dt { font-weight: 600; }
 .mo-ajudes dd { margin: 0; }
 .mo-recollit { margin: 0; padding-left: 20px; }
 .mo-recollit li + li { margin-top: 6px; }

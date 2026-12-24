@@ -1,9 +1,10 @@
-// Tema actiu. Per fer servir l'app amb un altre estil (per exemple, el club de física), crea una
-// carpeta dins de temes/ amb fonts.css, tema.css i tema.js, i canvia el nom d'aquí.
-// «id» és el prefix del que es desa al navegador (i ha de lligar amb CACHE, a sw.js): si el canvies, el
-// que ja hi havia desat no es troba.
-window.CONFIG = { tema: 'era-atomica', id: 'tertulia' };
-CONFIG.ruta = `temes/${CONFIG.tema}/`;
+// Què carrega l'app. L'activitat (textos i sessió nova) és a activitat.js; els estils del que es projecta, a estils/,
+// i cada sessió diu quin fa servir. Per afegir-ne un: una carpeta amb estil.js i estil.css, i el seu nom aquí.
+//   estil  el de les sessions que no en diuen cap (les d'abans que es pogués triar)
+//   id     prefix del que es desa al navegador (i ha de lligar amb CACHE, a sw.js): si el canvies, el que ja hi
+//          havia desat no es troba
+window.CONFIG = { id: 'tertulia', estils: ['era-atomica', 'neutre', 'club'], estil: 'era-atomica' };
+window.ESTILS = {};
 
-for (const css of ['fonts.css', 'tema.css']) document.write(`<link rel="stylesheet" href="${CONFIG.ruta}${css}">`);
-document.write(`<script src="${CONFIG.ruta}tema.js"><\/script>`);
+for (const css of ['fonts/fonts.css', 'motor/aparenca.css', 'estils/era-atomica/fonts.css', ...CONFIG.estils.map((e) => `estils/${e}/estil.css`)]) document.write(`<link rel="stylesheet" href="${css}">`);
+for (const js of ['activitat.js', 'motor/aparenca.js', ...CONFIG.estils.map((e) => `estils/${e}/estil.js`)]) document.write(`<script src="${js}"><\/script>`);

@@ -223,7 +223,7 @@ window.CERCA = (() => {
       h('p', { class: 'c-video-titol' }, r.titol),
       h('div', { class: 'c-video-fila' }, [
         h('label', null, ['Des de ', ini]), h('label', null, ['fins a ', fi]),
-        h('button', { type: 'submit', class: 'boto c-baixa' }, 'Baixa el vídeo'),
+        h('button', { type: 'submit', class: 'boto primari c-baixa' }, 'Baixa el vídeo'),
         h('button', { type: 'button', class: 'boto', onclick: () => { tanca(); D.posa(() => D.imatgeVideo(r.id), { peu: '', font: r.font }, false, r.titol); } }, 'Només la imatge'),
         h('button', { type: 'button', class: 'boto', onclick: () => { triaVideo(null); entra(); } }, 'Deixa-ho'),
       ]), mal]);

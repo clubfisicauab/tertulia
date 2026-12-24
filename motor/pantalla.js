@@ -9,7 +9,6 @@
   const escena = document.getElementById('escena');
   const rellotge = document.getElementById('rellotge');
   const avis = document.getElementById('avis');
-  const R = CONFIG.ruta;
   const { url } = COMU;
   let actual = null;            // { fitxa, ctx, capa, clau }
   let temps = null;             // estat del temporitzador que envia la taula
@@ -40,14 +39,15 @@
   function marca(node, element) { node._el = element; return node; }
 
   function decora(capa, tipus, idx) {
-    const variants = (TEMA.decoracions || {})[tipus];
+    const id = capa.dataset.estil;
+    const variants = (ESTIL.de(id).decoracions || {})[tipus];
     if (!variants || !variants.length) return;
     for (const d of variants[(idx || 0) % variants.length]) {
       const i = el('img', 'retall');
-      i.src = R + d.img;
+      i.src = ESTIL.ruta(ESTIL.ref(id, d.img));
       i.alt = '';
       i.style.cssText = d.css;
-      capa.append(marca(i, { mena: 'imatge', peca: d.img }));
+      capa.append(marca(i, { mena: 'imatge', peca: ESTIL.ref(id, d.img) }));
     }
   }
 
@@ -55,7 +55,7 @@
     if (fitxa.senseTitol) return;
     const f = el('header', 'franja');
     const farcit = capa.classList.contains('foto') ? { farcit: 'fons' } : {};
-    if (ctx.seccio && ctx.seccio.nom) f.append(marca(el('span', 'franja-seccio', ctx.seccio.nom), { mena: 'text', camp: 'bloc', color: 'titol', auto: true, ...farcit }));
+    if (ctx.seccio && ctx.seccio.nom) f.append(marca(el('span', 'franja-seccio', ctx.seccio.nom), { mena: 'text', camp: 'bloc', color: 'accent', auto: true, ...farcit }));
     f.append(marca(el('span', 'franja-titol', ctx.sessio.titol), { mena: 'text', camp: 'titol', auto: true, ...farcit }));
     capa.append(f);
   }
@@ -141,11 +141,12 @@
       if (linia) z.append(marca(el('p', 'portada-data', linia), { mena: 'text', camp: 'data' }));
       capa.append(z);
       const logos = el('div', 'logos');
-      for (const l of TEMA.logos || []) {
+      for (const l of ESTIL.de(capa.dataset.estil).logos || []) {
+        const peca = ESTIL.ref(capa.dataset.estil, l);
         const i = el('img');
-        i.src = R + l;
+        i.src = ESTIL.ruta(peca);
         i.alt = '';
-        logos.append(marca(i, { mena: 'imatge', peca: l }));
+        logos.append(marca(i, { mena: 'imatge', peca }));
       }
       capa.append(logos);
     },
@@ -219,7 +220,7 @@
       franja(capa, ctx, f);
       decora(capa, 'recollides', 0);
       const z = el('div', 'recollides-zona');
-      const titol = f.titol || TEMA.textos.recollides;
+      const titol = f.titol || ACTIVITAT.textos.recollides;
       z.append(marca(el('h1', 'recollides-titol', titol), { mena: 'text', lletra: 'titol', text: titol, rol: f.titol ? 'titol' : undefined }));
       const preguntes = ctx.preguntes || [];
       if (preguntes.length) {
@@ -262,7 +263,7 @@
     lliure(f, ctx, capa) {
       const llenc = el('div', 'llenc');
       capa.append(llenc);
-      LLENC.dibuixa(llenc, f.elements || [], { ctx, media: (nom) => url(ctx.mitjans[nom]), peca: (cami) => R + cami, buits: mini });
+      LLENC.dibuixa(llenc, f.elements || [], { ctx, media: (nom) => url(ctx.mitjans[nom]), peca: ESTIL.ruta, buits: mini });
     },
   };
 
@@ -271,11 +272,17 @@
     capa.remove();
   }
 
-  const fonsDe = (fitxa) => fitxa.fons || (TEMA.fonsPerDefecte || {})[fitxa.tipus] || '';
+  // Un fons que aquest estil no té (la sessió ha canviat d'estil) és com no haver-ne triat cap.
+  function fonsDe(fitxa, id) {
+    const { fons = [], fonsPerDefecte = {} } = ESTIL.de(id);
+    const seu = fitxa.fons && (fitxa.fons[0] === '#' || fons.some(([v]) => v === fitxa.fons)) ? fitxa.fons : '';
+    return seu || fonsPerDefecte[fitxa.tipus] || '';
+  }
   function munta(fitxa, ctx) {
     const capa = el('section', `capa tipus-${fitxa.tipus}`);
     LLENC.registraLletres(ctx.lletres);
-    LLENC.posaFons(capa, fonsDe(fitxa));
+    ESTIL.posa(capa, ctx.sessio.estil);
+    LLENC.posaFons(capa, fonsDe(fitxa, ctx.sessio.estil));
     (construeix[fitxa.tipus] || construeix.negre)(fitxa, ctx, capa);
     return capa;
   }
@@ -299,6 +306,7 @@
     const u = (px) => Math.round((px / innerWidth) * 100 * 100) / 100;
     const hex = (rgb) => '#' + rgb.match(/\d+/g).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('').toUpperCase();
     const esFoto = capa.classList.contains('foto');
+    const pesTitol = Number(getComputedStyle(capa).getPropertyValue('--p-pes-titol')) || 400;
     const elements = [];
     for (const n of capa.querySelectorAll('*')) {
       if (!n._el || !n.getClientRects().length) continue;
@@ -310,7 +318,7 @@
         const l = LLENC.lletra(e.lletra = e.lletra || 'text');
         const mida = parseFloat(cs.fontSize);
         e.mida = u(mida);
-        if (Number(cs.fontWeight) !== l.pes && !e.pes) e.pes = Number(cs.fontWeight);
+        if (Number(cs.fontWeight) !== (e.lletra === 'titol' ? pesTitol : l.pes) && !e.pes) e.pes = Number(cs.fontWeight);
         if (cs.textWrap === 'balance' && !l.equilibrat) e.equilibrat = true;
         if (esFoto) {      // el fons passa a ser negre: els colors del rètol es queden com es veuen
           e.color = hex(cs.color);
@@ -336,7 +344,7 @@
       for (const k of Object.keys(caixa)) caixa[k] = u(caixa[k]);
       elements.push({ ...e, ...caixa });
     }
-    // El que el tema hi afegeix amb CSS (la fletxa dels cartells)
+    // El que l'estil hi afegeix amb CSS (la fletxa dels cartells)
     const mes = getComputedStyle(capa, '::after');
     if (/^".+"$/.test(mes.content)) {
       elements.push({
@@ -344,7 +352,7 @@
         pes: Number(mes.fontWeight), interlinia: 1, x: u(parseFloat(mes.left)), y: u(parseFloat(mes.top)),
       });
     }
-    const fons = esFoto ? '#000000' : fonsDe(fitxa);
+    const fons = esFoto ? '#000000' : fonsDe(fitxa, ctx.sessio.estil);
     atura(capa);
     // Les imatges, sota dels textos, com a la fitxa automàtica.
     elements.sort((a, b) => (a.mena === 'text') - (b.mena === 'text'));
@@ -376,7 +384,8 @@
         if (!capa.classList.contains('surt')) capa.classList.remove('entra');
       }, 200);
     }
-    LLENC.posaFons(rellotge, fonsDe(fitxa));
+    ESTIL.posa(rellotge, ctx.sessio.estil);
+    LLENC.posaFons(rellotge, fonsDe(fitxa, ctx.sessio.estil));
     video = capa._video || null;
     actual = { fitxa, ctx, capa, clau };
     pintaRellotge();
@@ -387,15 +396,17 @@
     if (!temps) return 0;
     return temps.enMarxa ? (temps.finsA - Date.now()) / 1000 : temps.restant;
   }
-  // La sorpresa del final del temps (la dibuixa el tema). Surt un cop per a cada final; si ja fa uns
+  // La sorpresa del final del temps (la dibuixa l'estil). Surt un cop per a cada final; si ja fa uns
   // segons que s'ha acabat (la pantalla s'acaba d'obrir), ja no toca.
   let feta = null;
   let treuSorpresa = () => {};
   function mostraSorpresa() {
     treuSorpresa();
-    const s = TEMA.sorpresa;
+    const id = actual ? actual.capa.dataset.estil : '';
+    const s = ESTIL.de(id).sorpresa;
     if (!s || !s.dibuixa) return;
     const caixa = el('div', 'sorpresa');
+    ESTIL.posa(caixa, id);
     document.body.append(caixa);
     const para = s.dibuixa(caixa);
     const surt = setTimeout(() => caixa.classList.add('surt'), s.durada * 1000 - 600);
@@ -491,9 +502,10 @@
     });
   }
 
-  if (TEMA.sorpresa) {
+  for (const [id] of ESTIL.llista()) {
+    if (!ESTIL.de(id).sorpresa) continue;
     const s = el('script');
-    s.src = R + TEMA.sorpresa.fitxer;
+    s.src = ESTIL.ruta(`${id}:${ESTIL.de(id).sorpresa.fitxer}`);
     document.head.append(s);
   }
 

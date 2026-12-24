@@ -3,7 +3,7 @@
 // No desen res propi: surten de la sessió cada vegada, i es poden tornar a fer quan calgui.
 //
 // El PDF el fa el navegador (Imprimeix > Desa com a PDF): va sense connexió i el text es pot copiar. Els noms, el
-// text d'entrada i el retall de cada document són del tema (TEMA.documents).
+// text d'entrada són d'ACTIVITAT.documents; els colors, el retall i els logos, de l'estil de la sessió.
 'use strict';
 window.DOCUMENTS = (() => {
   const { h } = COMU;
@@ -39,12 +39,14 @@ window.DOCUMENTS = (() => {
   // ---------- Els fulls ----------
   function capcalera(doc) {
     const S = D.sessio();
+    const estil = ESTIL.de(S.estil);
+    const peca = (img) => ESTIL.ruta(ESTIL.ref(S.estil, img));
     return h('header', { class: 'do-cap' }, [
-      ...(doc.retalls || []).map((r) => h('img', { class: 'do-retall', alt: '', src: CONFIG.ruta + r.img, style: r.css })),
+      ...((estil.documents || {})[quin] || []).map((r) => h('img', { class: 'do-retall', alt: '', src: peca(r.img), style: r.css })),
       h('h1', null, S.titol),
       h('p', { class: 'do-nom' }, doc.titol),
       h('p', { class: 'do-quan' }, [S.activitat, S.etiqueta, D.data()].filter(Boolean).join(', ')),
-      (TEMA.logos || []).length > 0 && h('div', { class: 'do-logos' }, TEMA.logos.map((l) => h('img', { alt: '', src: CONFIG.ruta + l }))),
+      (estil.logos || []).length > 0 && h('div', { class: 'do-logos' }, estil.logos.map((l) => h('img', { alt: '', src: peca(l) }))),
     ]);
   }
 
@@ -74,10 +76,11 @@ window.DOCUMENTS = (() => {
     ];
   }
   function pintaFull() {
-    const doc = TEMA.documents[quin];
+    const doc = ACTIVITAT.documents[quin];
+    ESTIL.posa(full, D.sessio().estil);
     const cos = (quin === 'registre' ? fullRegistre() : fullPreguntes(doc)).filter(Boolean);
     const S = D.sessio();
-    const dalt = JSON.stringify([quin, S.titol, S.activitat, S.etiqueta, S.data]);
+    const dalt = JSON.stringify([quin, S.titol, S.activitat, S.etiqueta, S.data, S.estil]);
     if (full._dalt !== dalt || !full.firstChild) {
       full._dalt = dalt;
       full.replaceChildren(capcalera(doc), h('div', { class: 'do-cos' }));
@@ -140,9 +143,9 @@ window.DOCUMENTS = (() => {
       const dalt = panell.scrollTop;
       panell.replaceChildren(
         h('div', { class: 'do-panell-cap' }, [h('h2', null, 'Documents finals'), boto('Torna a la taula', tanca)]),
-        h('div', { class: 'do-quin' }, Object.entries(TEMA.documents).map(([k, d]) => boto(d.titol, () => { quin = k; panell.scrollTop = 0; pinta(true); arrel.querySelector('.do-fons').scrollTop = 0; }, `boto${k === quin ? ' actiu' : ''}`, { 'aria-pressed': String(k === quin) }))),
+        h('div', { class: 'do-quin' }, Object.entries(ACTIVITAT.documents).map(([k, d]) => boto(d.titol, () => { quin = k; panell.scrollTop = 0; pinta(true); arrel.querySelector('.do-fons').scrollTop = 0; }, `boto${k === quin ? ' actiu' : ''}`, { 'aria-pressed': String(k === quin) }))),
         ...(quin === 'registre' ? blocs().map(panellBloc) : panellPreguntes()),
-        h('div', { class: 'do-desa' }, [boto('Desa-ho en PDF', desa, 'boto gran do-pdf'), h('p', null, "S'obre la finestra d'imprimir: a «Destinació», tria «Desa com a PDF».")]),
+        h('div', { class: 'do-desa' }, [boto('Desa-ho en PDF', desa, 'boto primari gran do-pdf'), h('p', null, "S'obre la finestra d'imprimir: a «Destinació», tria «Desa com a PDF».")]),
       );
       panell.scrollTop = dalt;
       pendent = false;
@@ -167,7 +170,7 @@ window.DOCUMENTS = (() => {
         if (media) { f.original = f.original || f.media; f.media = media; D.canvi(); }
       } catch (e) { D.avis(`No s'ha pogut retallar la foto: ${e.message}.`, true); }
       d.close();
-    }, 'boto gran do-pdf');
+    }, 'boto primari gran do-pdf');
     const d = h('dialog', { class: 'dialeg do-retalla', 'aria-label': 'Retalla la foto', onclose: () => { foto.bitmap.close(); d.remove(); pinta(true); } }, [
       ...RETALL.pinta(foto), h('div', { class: 'editor-botons' }, [desa_, boto('Deixa-ho córrer', () => d.close())])]);
     arrel.append(d);
@@ -186,7 +189,7 @@ window.DOCUMENTS = (() => {
     await Promise.all([...full.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
     const S = D.sessio();
     const abans = document.title;                      // el navegador en treu el nom del fitxer
-    document.title = D.nomNet(`${TEMA.documents[quin].titol} ${S.etiqueta || ''} ${S.titol}`);
+    document.title = D.nomNet(`${ACTIVITAT.documents[quin].titol} ${S.etiqueta || ''} ${S.titol}`);
     addEventListener('afterprint', () => { document.title = abans; }, { once: true });
     print();
   }

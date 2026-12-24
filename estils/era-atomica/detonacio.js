@@ -8,7 +8,8 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const GRA = Array.from({ length: 997 }, () => rnd(-0.13, 0.13));   // gra fix, com el d'una foto antiga
 
-  TEMA.sorpresa.dibuixa = (caixa) => {
+  const SORPRESA = ESTILS['era-atomica'].sorpresa;
+  SORPRESA.dibuixa = (caixa) => {
     const W = caixa.clientWidth;
     const H = caixa.clientHeight;
     const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -17,7 +18,7 @@
     llenc.height = H;
     const titol = document.createElement('h1');
     titol.className = 'detonacio-titol';
-    titol.textContent = TEMA.sorpresa.text;
+    titol.textContent = SORPRESA.text;
     const llamp = document.createElement('div');
     llamp.className = 'detonacio-llamp';
     caixa.append(llenc, titol);

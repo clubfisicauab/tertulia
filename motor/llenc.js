@@ -6,7 +6,7 @@
 //   text    text (o camp: un text que es posa sol), lletra, mida, pes, cursiva, color, farcit, alinea,
 //           llista, columnes, interlinia, equilibrat (línies semblants). Sense w fa l'amplada del text; l'alçada surt sola.
 //           rol: a quin camp de la fitxa automàtica d'on ve correspon.
-//   imatge  media (fitxer de la sessió) o peca (fitxer del tema), fx i fy (quin punt queda centrat si
+//   imatge  media (fitxer de la sessió) o peca (imatge d'un estil, mira estils.js), fx i fy (quin punt queda centrat si
 //           la caixa la retalla), efecte, vora, gruix. Sense media ni peca, és un lloc per omplir.
 //   video   media, fx, fy, vora, gruix. Sempre en bucle i sense so.
 //   forma   forma (rect, cercle, linia, fletxa, regle), farcit, vora, gruix.
@@ -21,10 +21,11 @@ window.LLENC = (() => {
     text: { nom: 'Text', css: 'var(--p-font-text)', pes: 600, interlinia: 1.25, color: 'text' },
     peu: { nom: 'Peus', css: 'var(--p-font-peu)', pes: 400, interlinia: 1.2, color: 'text', cursiva: true },
   };
-  // Colors del tema: si la fitxa canvia de fons, canvien sols.
+  // Colors de l'estil: si la fitxa canvia de fons, canvien sols.
   const COLORS = {
     text: ['Text', 'var(--p-text)'],
     titol: ['Títols', 'var(--p-titol)'],
+    accent: ['Destacat', 'var(--p-accent)'],
     fons: ['Fons', 'var(--p-fons)'],
     vora: ['Vora', 'var(--p-vora)'],
   };
@@ -49,7 +50,7 @@ window.LLENC = (() => {
     const n = parseInt(hex.slice(1), 16);
     return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 110;
   }
-  // Fons d'una fitxa: un dels del tema (classe fons-...) o un color qualsevol («#rrggbb»).
+  // Fons d'una fitxa: un dels de l'estil (classe fons-...) o un color qualsevol («#rrggbb»).
   function posaFons(node, fons) {
     for (const c of [...node.classList]) if (c.startsWith('fons-')) node.classList.remove(c);
     node.style.removeProperty('--p-fons');
@@ -103,7 +104,7 @@ window.LLENC = (() => {
       s.width = e.w == null || e.camp === 'temps' ? 'max-content' : u(e.w);
       s.fontSize = u(e.mida);
       s.fontFamily = l.css;
-      s.fontWeight = e.pes || l.pes;
+      s.fontWeight = e.pes || (l === LLETRES.titol ? 'var(--p-pes-titol, 400)' : l.pes);
       s.fontStyle = (e.cursiva == null ? l.cursiva : e.cursiva) ? 'italic' : 'normal';
       s.lineHeight = e.interlinia || (e.camp === 'temps' ? 1 : l.interlinia);
       s.textAlign = e.alinea || 'left';

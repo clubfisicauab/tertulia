@@ -10,6 +10,7 @@ window.EDITOR = (() => {
   const nouId = () => Math.random().toString(36).slice(2, 9);
   const { copia } = CANVIS;
 
+  let biblioDe = null;      // l'estil de la sessió amb què es va triar la biblioteca
   let D = null;             // el que ofereix la taula
   let f = null;             // fitxa oberta; null, si l'editor és tancat
   let sel = [];             // id dels elements seleccionats
@@ -45,9 +46,10 @@ window.EDITOR = (() => {
 
   // ---------- Dibuix ----------
   function pinta() {
+    ESTIL.posa(arrel, D.estil());
     LLENC.posaFons(arrel.querySelector('.ll-full'), f.fons);
     LLENC.dibuixa(llenc, f.elements, {
-      ctx: D.ctx(f), media: (nom) => COMU.url(mitjans.get(nom)), peca: (p) => CONFIG.ruta + p, buits: true, quiet: escrivint,
+      ctx: D.ctx(f), media: (nom) => COMU.url(mitjans.get(nom)), peca: ESTIL.ruta, buits: true, quiet: escrivint,
     });
     for (const e of f.elements) node(e.id).classList.toggle('fix', !!e.fix);
     LLENC.pintaTemps(llenc, D.temps());
@@ -548,7 +550,7 @@ window.EDITOR = (() => {
     s.value = quins[0][clau] == null ? defecte : quins[0][clau];
     return fila(nom, s);
   }
-  // Una mostra per color: primer els del tema (que canvien amb el fons), després els de la biblioteca i
+  // Una mostra per color: primer els de l'estil (que canvien amb el fons), després els de la biblioteca i
   // els que ja surten a la fitxa. Els que es veurien iguals no es repeteixen.
   function paleta(nom, actual, posaColor, { cap = false, fons = false } = {}) {
     const vistos = new Set();
@@ -559,16 +561,16 @@ window.EDITOR = (() => {
       onclick: () => { posaColor(valor || undefined); pintaPanell(); },
     });
     const varDe = (node, v) => getComputedStyle(node).getPropertyValue(v);
-    const delTema = fons
-      ? (TEMA.fons || []).map(([v, n]) => { const m = mostra(v, n, 'var(--p-fons)', `fons-${v}`); arrel.append(m); nou(varDe(m, '--p-fons')); m.remove(); return m; })
-      : Object.entries(COLORS).filter(([, [, css]]) => nou(varDe(llenc, css.slice(4, -1)))).map(([v, [n, css]]) => mostra(v, `${n} (del tema)`, css));
+    const deLEstil = fons
+      ? (ESTIL.de(D.estil()).fons || []).map(([v, n]) => { const m = mostra(v, n, 'var(--p-fons)', `fons-${v}`); arrel.append(m); nou(varDe(m, '--p-fons')); m.remove(); return m; })
+      : Object.entries(COLORS).filter(([, [, css]]) => nou(varDe(llenc, css.slice(4, -1)))).map(([v, [n, css]]) => mostra(v, `${n} (de l'estil)`, css));
     const deLaFitxa = f.elements.flatMap((e) => [e.color, e.farcit, e.vora]).concat(f.fons).filter((c) => c && c[0] === '#');
-    const altres = [...(TEMA.colors || []), ...(biblio ? biblio.colors : []), ...deLaFitxa].filter(nou);
+    const altres = [...(ESTIL.de(D.estil()).colors || []), ...(biblio ? biblio.colors : []), ...deLaFitxa].filter(nou);
     const lliure = h('input', { type: 'color', value: actual && actual[0] === '#' ? actual : '#000000' });
     lliure.addEventListener('input', () => posaColor(lliure.value.toUpperCase()));
     lliure.addEventListener('change', () => pintaPanell());
     return fila(nom, h('div', { class: 'll-colors' }, [
-      cap && mostra('', 'Cap', 'transparent', 'cap'), ...delTema, ...altres.map((c) => mostra(c, c, c)),
+      cap && mostra('', 'Cap', 'transparent', 'cap'), ...deLEstil, ...altres.map((c) => mostra(c, c, c)),
       h('label', { class: 'll-altre' }, ['Altre', lliure]),
     ]));
   }
@@ -646,7 +648,7 @@ window.EDITOR = (() => {
     const meus = triats();
     const cos = [];
     if (!meus.length) {
-      cos.push(paleta('Fons de la fitxa', f.fons || ((TEMA.fons || [])[0] || [])[0], (c) => { f.fons = c; pinta(); fet('fons'); }, { fons: true }));
+      cos.push(paleta('Fons de la fitxa', f.fons || ((ESTIL.de(D.estil()).fons || [])[0] || [])[0], (c) => { f.fons = c; pinta(); fet('fons'); }, { fons: true }));
     } else {
       const textos = meus.filter((e) => e.mena === 'text');
       const formes = meus.filter((e) => e.mena === 'forma');
@@ -745,15 +747,16 @@ window.EDITOR = (() => {
     const s = arrel.querySelector('.ll-origen');
     const carpetes = await BIBLIOTECA.recordades();
     s.replaceChildren(
-      h('option', { value: 'tema' }, TEMA.nom), h('option', { value: 'sessio' }, "Fitxers d'aquesta sessió"),
+      h('option', { value: 'sessio' }, "Fitxers d'aquesta sessió"),
+      ...ESTIL.llista().filter(([id]) => ESTIL.de(id).biblioteca).map(([id, nom]) => h('option', { value: `estil:${id}` }, nom)),
       ...carpetes.map((c, i) => h('option', { value: String(i) }, c.name)),
     );
     if (actual != null) s.value = actual;
-    s.onchange = () => canviaOrigen(s.value === 'tema' || s.value === 'sessio' ? s.value : carpetes[Number(s.value)]);
+    s.onchange = () => canviaOrigen(/^\d+$/.test(s.value) ? carpetes[Number(s.value)] : s.value);
   }
   async function canviaOrigen(o) {
     try {
-      if (o === 'tema') biblio = BIBLIOTECA.delTema();
+      if (/^estil:/.test(o)) biblio = BIBLIOTECA.deEstil(o.slice(6));
       else if (o === 'sessio') biblio = await D.bibliotecaSessio();
       else if (o === 'tria') {
         biblio = await BIBLIOTECA.tria();
@@ -843,7 +846,12 @@ window.EDITOR = (() => {
     darrera = foto();
     enquadra(null);
     arrel.hidden = false;
-    if (!biblio) { biblio = BIBLIOTECA.delTema(); pintaBiblioteca(biblio); pintaOrigens('tema'); }
+    if (biblioDe !== D.estil()) {                      // la primera vegada, o si la sessió és d'un altre estil
+      biblioDe = D.estil();
+      const id = ESTIL.idDe(biblioDe);
+      const origen = ESTIL.de(id).biblioteca ? `estil:${id}` : 'sessio';
+      pintaOrigens(origen).then(() => canviaOrigen(origen));
+    }
     pinta();
     pintaPanell();
     pintaCap();

@@ -1,0 +1,22 @@
+/* Les lletres de l'app i dels estils que no en porten de pròpies. En local: ha de funcionar sense internet.
+   Totes tenen llicència OFL. */
+@font-face {
+  font-family: 'Albert Sans';
+  src: url(albert-sans-var.woff2) format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+}
+/* Fraunces és la dels títols del Weft */
+@font-face {
+  font-family: 'Fraunces Variable'; font-weight: 100 900; font-display: block;
+  src: url(fraunces-latin-wght-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Fraunces Variable'; font-weight: 100 900; font-display: block;
+  src: url(fraunces-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113;
+}
+@font-face {
+  font-family: 'Fraunces Variable'; font-style: italic; font-weight: 100 900; font-display: block;
+  src: url(fraunces-latin-wght-italic.woff2) format('woff2');
+}

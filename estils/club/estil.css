@@ -1,0 +1,20 @@
+/* Club de física de la UAB: el blau marí, el blanc i el daurat del seu logo */
+[data-estil='club'] {
+  --p-fons: #0B1538;
+  --p-titol: #FFFFFF;
+  --p-titol-paper: #0B1538;                           /* als documents finals, sobre paper blanc */
+  --p-accent: #D8AB38;                                 /* números i nom del bloc */
+  --p-poc: #D8AB38;                                    /* l'últim minut, i el rellotge quan s'ha acabat */
+  --p-fi: #B3261E;
+  --p-text: #FFFFFF;
+  --p-vora: #FFFFFF;
+  --p-font-titol: 'Fraunces Variable', Georgia, serif;
+  --p-pes-titol: 500;
+  --p-font-text: 'Albert Sans', sans-serif;
+  --p-font-peu: 'Fraunces Variable', Georgia, serif;
+}
+:is([data-estil='club'], [data-estil='club'] *).fons-blanc { --p-fons: #FFFFFF; --p-text: #0B1538; --p-titol: #0B1538; --p-accent: #7A5A08; --p-poc: #B3261E; color: #0B1538; }
+:is([data-estil='club'], [data-estil='club'] *).fons-daurat { --p-fons: #D8AB38; --p-text: #0B1538; --p-titol: #0B1538; --p-accent: #0B1538; --p-poc: #8F1810; color: #0B1538; }
+:is([data-estil='club'], [data-estil='club'] *).fons-negre { --p-fons: #0D0D0D; }
+/* Les corbes del logo són blanques */
+.capa[data-estil='club']:is(.fons-blanc, .fons-daurat) .retall { display: none; }

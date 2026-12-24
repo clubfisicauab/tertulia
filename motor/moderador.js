@@ -1,5 +1,5 @@
 // La vista del moderador, pensada per dur el mòbil a la mà mentre es parla: el temps en gran, què veu el públic amb
-// la seva nota, què ve després i unes frases per ajudar a parlar (TEMA.moderador). Avisa quan queden dos minuts i
+// la seva nota, què ve després i unes frases per ajudar a parlar (ACTIVITAT.moderador). Avisa quan queden dos minuts i
 // quan s'acaba el temps: vibra, si el mòbil en sap, i sempre canvia de color. Ho demana tot a D (mira «munta»).
 'use strict';
 window.MODERADOR = (() => {
@@ -17,7 +17,7 @@ window.MODERADOR = (() => {
 
   const boto = (text, onclick, classe = 'boto', mes = {}) => h('button', { type: 'button', class: classe, onclick, ...mes }, text);
   const format = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-  const TEXTOS = () => TEMA.moderador || {};
+  const TEXTOS = () => ACTIVITAT.moderador || {};
 
   // ---------- Avisos ----------
   // Els navegadors només deixen vibrar una pàgina que algú ha tocat; Safari, mai.

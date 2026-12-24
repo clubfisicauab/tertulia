@@ -6,12 +6,6 @@
   font-display: block;
 }
 @font-face {
-  font-family: 'Albert Sans';
-  src: url(fonts/albert-sans-var.woff2) format('woff2');
-  font-weight: 100 900;
-  font-display: block;
-}
-@font-face {
   font-family: 'EB Garamond';
   src: url(fonts/eb-garamond-italic-var.woff2) format('woff2');
   font-style: italic;

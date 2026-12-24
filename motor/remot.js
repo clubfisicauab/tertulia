@@ -105,7 +105,7 @@ window.REMOT = ({ rep }) => {
     programat = clau;
     if (sonaAqui && temps.enMarxa && temps.so) {
       SONS.volum(temps.so.volum / 100);
-      SONS.programa({ finsA: temps.finsA - canal.desfas, tictac: temps.so.tictac, alarma: temps.sorpresa && TEMA.sorpresa ? TEMA.sorpresa.so : temps.so.alarma });
+      SONS.programa({ finsA: temps.finsA - canal.desfas, tictac: temps.so.tictac, alarma: typeof temps.sorpresa === 'string' ? temps.sorpresa : temps.so.alarma });
     } else if (!temps.acabat) SONS.atura();      // si s'acaba d'acabar, encara sona
   }
 

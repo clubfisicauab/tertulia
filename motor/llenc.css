@@ -11,10 +11,10 @@
 .e-text.farcit { padding: .28em .5em; }
 .e-text[data-llista='numeros'], .e-text[data-llista='punts'] { white-space: normal; counter-reset: n; column-gap: 1.8em; }
 .e-linia { counter-increment: n; display: grid; grid-template-columns: 1.4545em 1fr; margin-bottom: .6818em; break-inside: avoid; }
-.e-linia::before { content: counter(n); font-family: var(--p-font-titol); font-weight: 400; font-style: normal; color: var(--p-titol); }
+.e-linia::before { content: counter(n); font-family: var(--p-font-titol); font-weight: var(--p-pes-titol, 400); font-style: normal; color: var(--p-accent, var(--p-titol)); }
 .dues-xifres .e-linia { grid-template-columns: 2.2em 1fr; }
 [data-llista='punts'] .e-linia { grid-template-columns: 1em 1fr; }
-[data-llista='punts'] .e-linia::before { content: ''; width: .32em; height: .32em; margin-top: .45em; background: var(--p-titol); }
+[data-llista='punts'] .e-linia::before { content: ''; width: .32em; height: .32em; margin-top: .45em; background: var(--p-accent, var(--p-titol)); }
 
 .e-imatge > img, .e-video > video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .forat { display: grid; place-items: center; border: .2cqw dashed currentColor; font: 600 1.6cqw/1.2 var(--p-font-text); text-align: center; }
@@ -34,10 +34,10 @@
 .xf { width: .62em; }
 .dp { width: .3em; }
 .viu-digits { white-space: nowrap; }
-.viu-digits.poc { color: var(--p-titol) !important; }
+.viu-digits.poc { color: var(--p-poc, var(--p-titol)) !important; }
 .viu-regle {
   border: .3cqw solid currentColor;
   background: repeating-linear-gradient(to right, currentColor 0 .25cqw, transparent .25cqw calc(100% / var(--minuts, 15)));
 }
 .viu-ple { position: absolute; left: 0; top: 0; bottom: 0; background: currentColor; transition: width .25s linear; }
-.viu-regle.poc .viu-ple { background: var(--p-titol); }
+.viu-regle.poc .viu-ple { background: var(--p-poc, var(--p-titol)); }

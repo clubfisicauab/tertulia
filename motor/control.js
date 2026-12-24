@@ -65,6 +65,7 @@
   }
   const teCamp = (f, camp) => (f.elements || []).some((e) => e.camp === camp);
   const { copia } = CANVIS;
+  const estil = () => ESTIL.de(E.sessio && E.sessio.estil);     // com es veu el que es projecta: el tria cada sessió
   // El tipus d'una fitxa o, si s'ha passat a lliure, el que tenia: una pregunta continua sent-ho.
   const origen = (f) => (f.abans ? f.abans.tipus : f.tipus);
   const esPregunta = (f) => /^pregunta/.test(origen(f));
@@ -100,7 +101,7 @@
   function ctxDe(ref, reproduir) {
     const s = E.sessio;
     const ctx = {
-      sessio: { titol: s.titol, activitat: s.activitat, etiqueta: s.etiqueta, dataLlarga: dataLlarga(s.data) },
+      sessio: { titol: s.titol, activitat: s.activitat, etiqueta: s.etiqueta, dataLlarga: dataLlarga(s.data), estil: s.estil },
       reproduir: !!reproduir,
       preguntes: preguntesPerMostrar(),
     };
@@ -272,7 +273,8 @@
     const t = E.temps;
     if (t.enMarxa) {
       t.acabat = false;
-      t.sorpresa = PREF.sorpresa && !!TEMA.sorpresa && Math.random() < 1 / Math.max(1, PREF.cada);
+      const { sorpresa } = estil();
+      t.sorpresa = PREF.sorpresa && sorpresa && Math.random() < 1 / Math.max(1, PREF.cada) ? sorpresa.so : false;
     } else {
       t.sorpresa = false;
     }
@@ -286,7 +288,7 @@
   // L'alarma sona en un sol lloc: on es projecta (ho diu el servidor) o, sense servidor, aquí.
   // Si es perd la connexió, a qui ja li tocava, o a qui projecta o ha mogut la pantalla mentrestant.
   const sonoJo = () => !E.compartit || E.sona === E.compartit.client || (!compartint() && (E.projecta || E.fetSol));
-  const alarmaDe = (t) => (t.sorpresa ? TEMA.sorpresa.so : (t.so || PREF).alarma);
+  const alarmaDe = (t) => (t.sorpresa || (t.so || PREF).alarma);
   let programat = '';
   function programaSons() {
     const t = E.temps;
@@ -464,7 +466,7 @@
       case 'pregunta': case 'pregunta-temps': case 'text': return f.text;
       case 'imatge': case 'video': return f.peu || f.media;
       case 'llista': return f.titol;
-      case 'recollides': return f.titol || TEMA.textos.recollides;
+      case 'recollides': return f.titol || ACTIVITAT.textos.recollides;
       case 'temporitzador': return 'Temporitzador a tota pantalla';
       case 'lliure': return textsDe(f).sort((a, b) => b.mida - a.mida).map((e) => e.text)[0] || 'Fitxa lliure';
       default: return '';
@@ -499,7 +501,7 @@
           s.persona ? h('span', { class: 'g-persona' }, s.persona) : null,
         ])),
         ...s.fitxes.map(nodeFitxa),
-        node(`a ${s.id}`, s.nom, s, () => nodeAfegeix(s)),
+        node(`a ${s.id}`, [s.nom, ESTIL.idDe(E.sessio.estil)], s, () => nodeAfegeix(s)),
       ]);
       return sec;
     });
@@ -525,7 +527,7 @@
       class: 'mini-boto', 'aria-label': `Afegeix una fitxa a ${s.nom}`,
       onchange: (e) => {
         const nova = NOVES.find((x) => x[0] === e.target.value);
-        const disseny = (TEMA.dissenys || []).find((x) => x.nom === e.target.value);
+        const disseny = (estil().dissenys || []).find((x) => x.nom === e.target.value);
         e.target.value = '';
         if (nova) afegeix(s, { tipus: nova[0], ...copia(nova[2]) });
         else novaLliure(s, disseny);
@@ -533,7 +535,7 @@
     }, [
       h('option', { value: '' }, '+ Afegeix…'),
       ...NOVES.map(([v, nom]) => h('option', { value: v }, nom)),
-      h('optgroup', { label: 'Lliures (es munten a mà)' }, [h('option', { value: 'blanc' }, 'En blanc'), ...(TEMA.dissenys || []).map((d) => h('option', { value: d.nom }, d.nom))]),
+      h('optgroup', { label: 'Lliures (es munten a mà)' }, [h('option', { value: 'blanc' }, 'En blanc'), ...(estil().dissenys || []).map((d) => h('option', { value: d.nom }, d.nom))]),
     ]);
     return h('div', { class: 'g-afegeix' }, [
       tria,
@@ -598,7 +600,8 @@
     if (tipus === 'select') {
       const s = h('select', { onchange: (e) => { obj[clau] = e.target.value; onCanvi(); } },
         opcions.map(([v, nom]) => h('option', { value: v }, nom)));
-      s._llegeix = () => String(obj[clau] == null ? (defecte != null ? defecte : opcions[0][0]) : obj[clau]);
+      // Un valor que no és a la llista (el fons d'un altre estil) és com no haver-ne triat cap.
+      s._llegeix = () => { const v = String(obj[clau] == null ? '' : obj[clau]); return opcions.some(([o]) => o === v) ? v : String(defecte != null ? defecte : opcions[0][0]); };
       s.value = s._llegeix();
       return h('label', { class: 'camp' }, [h('span', null, etiq), s]);
     }
@@ -616,6 +619,15 @@
       onCanvi();
     });
     return h('label', { class: 'camp' }, [h('span', null, etiq), input]);
+  }
+  const mostraEstil = (id) => h('span', { class: 'mostra-estil', title: ESTIL.de(id).nom }, ESTIL.de(id).mostra.map((c) => h('i', { style: `background:${c}` })));
+  // Com es veu el que es projecta: un botó per estil, amb els seus colors.
+  function triaEstil(grup, llegeix, desa) {
+    return h('fieldset', { class: 'tria-estil' }, [h('legend', null, 'Estil del que es projecta'), ...ESTIL.llista().map(([id, nom]) => {
+      const r = h('input', { type: 'radio', name: grup, value: id, checked: llegeix() === id, onchange: () => desa(id) });
+      r._llegeix = () => llegeix() === id;
+      return h('label', null, [r, mostraEstil(id), nom]);
+    })]);
   }
   // El que es canvia al costat d'una fitxa lliure que s'està veient surt de seguida, però només allò: el
   // que s'hagi mogut a l'editor sense enviar, o una nota, no ha d'arribar al públic.
@@ -643,14 +655,18 @@
   function formaEditor() {
     if (E.edicio) return `bloc ${E.edicio}`;
     const r = troba(E.seleccio);
-    return r ? JSON.stringify([r.fitxa.id, r.fitxa.tipus, !!r.fitxa.bucle, !!r.fitxa.abans, teTemps(r.fitxa), textsDe(r.fitxa).map((e) => e.id)]) : '';
+    return r ? JSON.stringify([ESTIL.idDe(E.sessio.estil), r.fitxa.id, r.fitxa.tipus, !!r.fitxa.bucle, !!r.fitxa.abans, teTemps(r.fitxa), textsDe(r.fitxa).map((e) => e.id)]) : '';
   }
   function pintaEditor() {
     const ed = $('#editor');
     E.forma = formaEditor();
     ed.replaceChildren();
     $('#b-envia').disabled = !E.seleccio;
-    if (E.edicio === DADES_SESSIO) { for (const [clau, etiq, tipus] of CAMPS.portada) ed.append(camp(E.sessio, clau.slice(2), etiq, tipus, canviSessio)); return; }
+    if (E.edicio === DADES_SESSIO) {
+      for (const [clau, etiq, tipus] of CAMPS.portada) ed.append(camp(E.sessio, clau.slice(2), etiq, tipus, canviSessio));
+      ed.append(triaEstil('estil', () => ESTIL.idDe(E.sessio.estil), (id) => { E.sessio.estil = id; canviSessio(); }));
+      return;
+    }
     if (E.edicio) { editorSeccio(ed); return; }
     const r = troba(E.seleccio);
     if (!r) { ed.append(h('p', { class: 'buit' }, 'Tria una fitxa del guió per preparar-la.')); return; }
@@ -679,8 +695,9 @@
       if (clau.startsWith('s:')) ed.append(camp(E.sessio, clau.slice(2), etiq, tipus, canviSessio));
       else ed.append(camp(f, clau, etiq, tipus, canvi, opcions));
     }
-    if (AMB_FONS.includes(f.tipus) && TEMA.fons) {
-      ed.append(camp(f, 'fons', 'Fons', 'select', canvi, TEMA.fons, (TEMA.fonsPerDefecte || {})[f.tipus] || TEMA.fons[0][0]));
+    const { fons, fonsPerDefecte = {} } = estil();
+    if (AMB_FONS.includes(f.tipus) && fons) {
+      ed.append(camp(f, 'fons', 'Fons', 'select', canvi, fons, fonsPerDefecte[f.tipus] || fons[0][0]));
     }
     const esFoto = teFig(f) || f.pissarra;
     if (esFoto || (AMB_FONS.includes(f.tipus) && f.tipus !== 'portada')) {
@@ -877,6 +894,7 @@
   }
   EDITOR.munta($('#lliure'), {
     ctx: (f) => ctxDe({ id: f.id }),
+    estil: () => E.sessio.estil,
     mitja: mediaPer,
     desaFitxer: (file) => desaFitxer(file),
     lletres: () => E.sessio.lletres || [],
@@ -1534,7 +1552,7 @@
     for (const x of on.querySelectorAll('input, textarea, select')) {
       if (!x._llegeix) continue;
       const v = x._llegeix();
-      if (x.type === 'checkbox') { x.checked = v; continue; }
+      if (x.type === 'checkbox' || x.type === 'radio') { x.checked = v; continue; }
       if (x.value === v) continue;
       const cursor = x === document.activeElement && x.selectionStart != null ? [x.selectionStart, x.selectionEnd] : null;
       x.value = v;
@@ -1719,8 +1737,11 @@
     $('#b-actualitza').hidden = !portoJo() || !r || esCinema(r.fitxa) || !E.directe.versio || esIgualQueLaVersio(r.fitxa);
   }
   function pintaBarra() {
+    const { sorpresa } = estil();
+    $('#t-sorpresa-fila').hidden = !sorpresa;
+    $('#t-sorpresa-nom').textContent = sorpresa ? sorpresa.nom : '';
     $('#b-edita-directe').hidden = !E.directe.id;
-    $('#activitat').textContent = E.sessio.activitat || TEMA.nom;
+    $('#activitat').textContent = E.sessio.activitat || ACTIVITAT.nom;
     $('#titol-sessio').textContent = E.sessio.titol;
     $('#b-repos').classList.toggle('actiu', E.directe.especial === 'repos');
     $('#b-negre').classList.toggle('actiu', E.directe.especial === 'negre');
@@ -1850,8 +1871,6 @@
   $('#t-auto').value = PREF.auto;
   $('#t-sorpresa').checked = PREF.sorpresa;
   $('#t-cada').value = PREF.cada;
-  $('#t-sorpresa-fila').hidden = !TEMA.sorpresa;
-  $('#t-sorpresa-nom').textContent = TEMA.sorpresa ? TEMA.sorpresa.nom : '';
   SONS.volum(PREF.volum / 100);
   $('#t-tictac').addEventListener('change', (e) => canviaPref('tictac', e.target.checked));
   $('#t-alarma').addEventListener('change', (e) => canviaPref('alarma', e.target.value));
@@ -1869,7 +1888,7 @@
     return true;
   };
   $('#t-escolta').addEventListener('click', () => prova(PREF.alarma));
-  $('#t-prova').addEventListener('click', () => { if (prova(TEMA.sorpresa.so)) envia(ifPrep.contentWindow, { t: 'sorpresa' }); });
+  $('#t-prova').addEventListener('click', () => { if (prova(estil().sorpresa.so)) envia(ifPrep.contentWindow, { t: 'sorpresa' }); });
   $('#v-play').addEventListener('click', videoPlayPausa);
   $('#v-enrere').addEventListener('click', () => ordreVideo('salta', { segons: -10 }));
   $('#v-inici').addEventListener('click', () => ordreVideo('inici'));
@@ -1950,7 +1969,7 @@
   async function obre(m, paper) {
     try {
       let s = await m.llegeixSessio();
-      if (!s) { s = TEMA.plantilla(); await m.desaSessio(s); }
+      if (!s) { s = ACTIVITAT.plantilla(); await m.desaSessio(s); }
       CANVIS.normalitza(s);
       if (E.compartit) { E.compartit.tanca(); E.compartit = null; }
       E.magatzem = m;
@@ -1979,7 +1998,7 @@
       mostraDirecte({});
       enviaTemps();
       $('#desat').textContent = { url: 'Només lectura', navegador: 'Es desa en aquest navegador', web: 'Es desa en aquest dispositiu' }[m.tipus] || `Carpeta: ${m.nom}`;
-      $('#m-enllac-relator').hidden = m.tipus !== 'web';
+      for (const quina of Object.keys(VISTES)) $(`#m-enllac-${quina}`).hidden = m.tipus !== 'web';
       if (Object.hasOwn(VISTES, paper || '')) obreVista(paper);
       else { posaAdreca(); $('#papers').hidden = !matchMedia('(max-width: 700px)').matches; }
       if (m.envia) comparteix(m);
@@ -2081,7 +2100,7 @@
   function pintaSessions() {
     const nomDe = (s) => [s.etiqueta, s.titol].filter(Boolean).join('. ') || s.id;
     const fila = (s) => h('li', null, [
-      h('button', { type: 'button', class: 'web-obre', onclick: () => obreWeb(s, s.id === WEB.volguda ? WEB.paper : undefined) }, [h('span', { class: 'web-titol' }, nomDe(s)), h('span', { class: 'web-data' }, s.data ? dataLlarga(s.data) : 'Sense data')]),
+      h('button', { type: 'button', class: 'web-obre', onclick: () => obreWeb(s, s.id === WEB.volguda ? WEB.paper : undefined) }, [mostraEstil(s.estil), h('span', { class: 'web-titol' }, nomDe(s)), h('span', { class: 'web-data' }, s.data ? dataLlarga(s.data) : 'Sense data')]),
       WEB.dins && h('span', { class: 'web-accions' }, [
         !s.arxivada && h('button', { type: 'button', class: 'boto petit', 'aria-label': `Duplica ${nomDe(s)}`, onclick: () => obreNova(s.id) }, 'Duplica'),
         h('button', { type: 'button', class: 'boto petit', 'aria-label': `${s.arxivada ? 'Recupera' : 'Arxiva'} ${nomDe(s)}`, onclick: () => arxiva(s, !s.arxivada) }, s.arxivada ? 'Recupera' : 'Arxiva'),
@@ -2113,12 +2132,17 @@
     $('#web-llista').hidden = true;
     $('#nova-de').replaceChildren(h('option', { value: '' }, "L'estructura de sempre, buida"), ...sessions.map((s) => h('option', { value: s.id }, `Una còpia de: ${[s.etiqueta, s.titol].filter(Boolean).join('. ')}`)));
     $('#nova-de').value = de;
+    let triat = '';
+    const seu = () => triat || ESTIL.idDe((sessions.find((s) => s.id === $('#nova-de').value) || {}).estil);
+    const pintaEstils = () => $('#nova-estil').replaceChildren(triaEstil('nova-estil', seu, (id) => { triat = id; }));
+    $('#nova-de').onchange = pintaEstils;              // una còpia comença amb l'estil de l'original
+    pintaEstils();
     $('#nova-titol').value = '';
     $('#nova-data').value = '';
     // L'etiqueta següent: «Sessió 1» i «Sessió 2» proposen «Sessió 3».
     const nums = sessions.map((s) => /^(.*?)(\d+)\s*$/.exec(s.etiqueta || '')).filter(Boolean);
     const ultim = nums.sort((a, b) => b[2] - a[2])[0];
-    $('#nova-etiqueta').value = ultim ? `${ultim[1]}${Number(ultim[2]) + 1}` : TEMA.plantilla().etiqueta || '';
+    $('#nova-etiqueta').value = ultim ? `${ultim[1]}${Number(ultim[2]) + 1}` : ACTIVITAT.plantilla().etiqueta || '';
     $('#nova-error').textContent = '';
     $('#nova-titol').focus();
   }
@@ -2129,12 +2153,13 @@
     e.preventDefault();
     const [titol, etiqueta, data, de] = ['titol', 'etiqueta', 'data', 'de'].map((k) => $(`#nova-${k}`).value.trim());
     const b = $('#nova-crea');
+    const estilNou = $('#nova-estil input:checked').value;
     b.disabled = true;
     $('#nova-error').textContent = '';
     try {
-      const { id } = await demanaServidor('sessions', { titol, etiqueta, data, per: elMeuNom(), ...(de ? { de } : { sessio: TEMA.plantilla() }) });
+      const { id } = await demanaServidor('sessions', { titol, etiqueta, data, estil: estilNou, per: elMeuNom(), ...(de ? { de } : { sessio: ACTIVITAT.plantilla() }) });
       tancaNova();
-      await obreWeb({ id, titol, etiqueta, data });
+      await obreWeb({ id, titol, etiqueta, data, estil: estilNou });
       demanaSessions();
     } catch (err) { $('#nova-error').textContent = `No s'ha pogut crear: ${err.message}.`; }
     b.disabled = false;
@@ -2156,8 +2181,14 @@
     location.reload();
   });
 
-  $('#inici-titol').textContent = TEMA.nom;
-  if (TEMA.inici) { $('#inici-imatge').src = CONFIG.ruta + TEMA.inici; $('#inici-imatge').hidden = false; }
+  $('#inici-titol').textContent = ACTIVITAT.nom;
+  // Clar o fosc, al menú i a la pantalla d'inici
+  function pintaAparenca() {
+    for (const on of document.querySelectorAll('.tria-aparenca')) {
+      on.replaceChildren(...APARENCA.MODES.map(([mode, nom]) => h('button', { type: 'button', 'aria-pressed': String(APARENCA.actual() === mode), onclick: () => { APARENCA.tria(mode); pintaAparenca(); } }, nom)));
+    }
+  }
+  pintaAparenca();
 
   (async () => {
     const p = new URLSearchParams(location.search);

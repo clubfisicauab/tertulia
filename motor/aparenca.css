@@ -1,0 +1,61 @@
+/* L'aparença de l'app: la del Weft, fosca o clara. El que es projecta no en depèn (estils/).
+   Dos colors tenen un sol significat i no es fan servir per a res més: --preparat (el que està a punt) i --viu (el
+   que veu el públic). El taronja és per a la resta de botons importants. */
+:root {
+  color-scheme: dark;
+  --fons: #11141d;
+  --fons-2: #161a25;
+  --paper: #1b2030;
+  --paper-2: #232a3c;
+  --paper-3: #2b3348;
+  --vora: #2b3246;
+  --vora-forta: #3b4560;
+  --vora-camp: #5a6993;
+  --tinta: #efe8dd;
+  --gris: #a3a8b8;
+  --accent: #ff8a3d;
+  --sobre-accent: #1b0f05;
+  --accent-text: #ffa769;
+  --accent-suau: rgb(255 138 61 / 13%);
+  --preparat: #7cb4ff;
+  --sobre-preparat: #0b1526;
+  --preparat-clar: rgb(124 180 255 / 16%);
+  --viu: #d23434;
+  --viu-fosc: #b52727;
+  --sobre-viu: #fff;
+  --viu-text: #ff8585;
+  --viu-suau: rgb(255 107 107 / 14%);
+  --nota: #f5c451;
+  --sobre-nota: #2a251f;
+  --nota-suau: rgb(245 196 81 / 14%);
+  --ombra: 0 1px 2px rgb(0 0 0 / 35%), 0 10px 30px -8px rgb(0 0 0 / 45%);
+  --ombra-gran: 0 24px 64px -12px rgb(0 0 0 / 60%);
+  --radi: 14px;
+  --radi-petit: 9px;
+  --font: system-ui, 'Segoe UI Variable Text', 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
+  --font-titol: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-aparenca='fosc']) {
+    color-scheme: light;
+    --fons: #f7f2ea; --fons-2: #f1eadf; --paper: #fffdf9; --paper-2: #f5eee3; --paper-3: #ece3d5;
+    --vora: #e6dccd; --vora-forta: #d2c3ad; --vora-camp: #948a7c; --tinta: #2a251f; --gris: #5f574b;
+    --accent: #dd6116; --accent-text: #9f410b; --accent-suau: rgb(232 104 26 / 9%);
+    --preparat: #2a5cac; --sobre-preparat: #fff; --preparat-clar: rgb(47 111 208 / 12%);
+    --viu: #c22f2f; --viu-fosc: #a02323; --viu-text: #af2b2b; --viu-suau: rgb(212 61 61 / 10%);
+    --nota-suau: rgb(214 158 20 / 16%);
+    --ombra: 0 1px 2px rgb(60 40 20 / 8%), 0 10px 28px -10px rgb(60 40 20 / 18%);
+    --ombra-gran: 0 24px 60px -12px rgb(60 40 20 / 30%);
+  }
+}
+:root[data-aparenca='clar'] {
+  color-scheme: light;
+  --fons: #f7f2ea; --fons-2: #f1eadf; --paper: #fffdf9; --paper-2: #f5eee3; --paper-3: #ece3d5;
+  --vora: #e6dccd; --vora-forta: #d2c3ad; --vora-camp: #948a7c; --tinta: #2a251f; --gris: #5f574b;
+  --accent: #dd6116; --accent-text: #9f410b; --accent-suau: rgb(232 104 26 / 9%);
+  --preparat: #2a5cac; --sobre-preparat: #fff; --preparat-clar: rgb(47 111 208 / 12%);
+  --viu: #c22f2f; --viu-fosc: #a02323; --viu-text: #af2b2b; --viu-suau: rgb(212 61 61 / 10%);
+  --nota-suau: rgb(214 158 20 / 16%);
+  --ombra: 0 1px 2px rgb(60 40 20 / 8%), 0 10px 28px -10px rgb(60 40 20 / 18%);
+  --ombra-gran: 0 24px 60px -12px rgb(60 40 20 / 30%);
+}

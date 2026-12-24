@@ -38,6 +38,7 @@
         <button type="button" id="m-enllac-moderador">Copia l'enllaç per al moderador</button>
         <button type="button" id="m-documents">Documents finals</button>
         <button type="button" id="m-canvia">Canvia de sessió</button>
+        <div class="segment tria-aparenca" role="group" aria-label="Aparença"></div>
       </div>
     </div>
     <span id="hora" class="hora"></span>
@@ -143,11 +144,13 @@
 </dialog>
 
 <div id="inici" class="inici">
-  <img id="inici-imatge" class="inici-imatge" alt="" hidden>
   <div class="inici-panell">
-    <h1 id="inici-titol">Taula de control</h1>
-    <p class="inici-que">Prepara les pantalles d'una sessió i projecta-les quan toqui.</p>
+    <header class="inici-cap">
+      <h1 id="inici-titol">Taula de control</h1>
+      <div class="segment tria-aparenca" role="group" aria-label="Aparença"></div>
+    </header>
     <div class="nomes-local">
+      <p class="inici-que">Prepara les pantalles d'una sessió i projecta-les quan toqui.</p>
       <div class="inici-botons">
         <button type="button" id="b-repren" class="envia" hidden></button>
         <button type="button" id="b-obre" class="boto gran">Obre la carpeta d'una sessió</button>
@@ -168,12 +171,13 @@
         <p id="web-error" class="inici-avis" role="alert"></p>
       </form>
       <div id="web-llista" hidden>
-        <label id="web-qui" class="web-qui" hidden>El teu nom, perquè els altres vegin què edites
-          <input id="web-nom" type="text" autocomplete="given-name" maxlength="40"></label>
-        <ul id="web-sessions" class="web-sessions"></ul>
-        <div class="inici-botons">
+        <div class="web-cap">
+          <h2>Sessions</h2>
+          <label id="web-qui" class="web-qui" hidden>El teu nom, perquè els altres vegin què edites
+            <input id="web-nom" type="text" autocomplete="given-name" maxlength="40"></label>
           <button type="button" id="web-nova" class="envia" hidden>Sessió nova</button>
         </div>
+        <ul id="web-sessions" class="web-sessions"></ul>
         <p id="web-fora" hidden>Sense connexió amb el servidor: pots obrir les que ja tens en aquest dispositiu, però no
         crear-ne ni arxivar-ne.</p>
         <details id="web-arxiu" class="web-arxiu" hidden><summary></summary><ul id="web-arxivades" class="web-sessions"></ul></details>
@@ -187,6 +191,7 @@
           <label class="camp"><span>Data (si ja se sap)</span><input id="nova-data" type="date"></label>
         </div>
         <label class="camp"><span>Comença amb</span><select id="nova-de"></select></label>
+        <div id="nova-estil"></div>
         <div class="inici-botons">
           <button type="submit" id="nova-crea" class="envia">Crea-la</button>
           <button type="button" id="nova-cancela" class="boto gran">Cancel·la</button>
@@ -203,6 +208,7 @@
 <script src="motor/xifrat.js"></script>
 <script src="motor/magatzem.js"></script>
 <script src="motor/sons.js"></script>
+<script src="motor/estils.js"></script>
 <script src="motor/comu.js"></script>
 <script src="motor/canvis.js"></script>
 <script src="motor/canal.js"></script>

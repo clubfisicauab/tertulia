@@ -1,40 +1,15 @@
-// Tema de la Tertúlia Atòmica: textos, logos, retalls del collage i plantilla de sessió.
-// El motor (app/motor/) no sap res de la tertúlia: tot el que és propi d'aquesta activitat és aquí.
-window.TEMA = {
-  nom: 'Tertúlia Atòmica',
+// L'estil de l'exposició L'era atòmica del CCCB: fons blau o groc, títols vermells i retalls en blanc i negre.
+// Els colors i les lletres són a estil.css. Què hi pot haver en un estil: motor/estils.js.
+ESTILS['era-atomica'] = {
+  nom: 'Era atòmica (CCCB)',
+  mostra: ['#60C0D0', '#B80C12', '#F8F058'],
 
   logos: ['img/logos/uab.png', 'img/logos/ifae.png', 'img/logos/cccb.png'],
 
-  // La imatge de la pantalla d'inici de la taula.
-  inici: 'img/collage/ma-atom.png',
-
-  textos: {
-    recollides: 'Què volem preguntar als experts?',
-  },
-
-  // La vista del moderador (motor/moderador.js): què fer quan queden dos minuts, i frases per ajudar a parlar.
-  moderador: {
-    tanca: 'Ves tancant i dona pas al relator.',
-    ajudaTitol: 'Les tres E',
-    ajudes: [
-      ['Enunciar', 'Com ho diries en una frase?'],
-      ['Explicar', 'Per què ho veus així?'],
-      ['Exemplificar', "Te'n ve al cap algun exemple?"],
-    ],
-  },
-
-  // Els documents que queden de la sessió (motor/documents.js). «entrada» explica el document a qui el rep.
-  // Els retalls van a la capçalera blava, amb mides de paper.
+  // Retalls a la capçalera dels documents finals, amb mides de paper.
   documents: {
-    registre: {
-      titol: 'Registre de la conversa',
-      retalls: [{ img: 'img/collage/ma-atom.png', css: 'right:12mm;bottom:-9mm;width:44mm' }],
-    },
-    preguntes: {
-      titol: 'Preguntes per als experts',
-      entrada: "Les van acordar el públic i l'equip en acabar la tertúlia. No hi busquem consens: una pregunta també pot recollir un desacord o una inquietud compartida.",
-      retalls: [{ img: 'img/collage/nuvol-esquerra.png', css: 'right:-8mm;top:-2mm;width:62mm' }],
-    },
+    registre: [{ img: 'img/collage/ma-atom.png', css: 'right:12mm;bottom:-9mm;width:44mm' }],
+    preguntes: [{ img: 'img/collage/nuvol-esquerra.png', css: 'right:-8mm;top:-2mm;width:62mm' }],
   },
 
   // Sorpresa opcional quan s'acaba el temps (es tria al temporitzador i surt una de cada N vegades).
@@ -128,46 +103,5 @@ window.TEMA = {
     temporitzador: [[
       { img: 'img/collage/turing-regle.png', css: 'left:-3vw;bottom:-3.5vw;width:40vw' },
     ]],
-  },
-
-  principis: [
-    'Ningú no és expert en tot. Aquí venim a aprendre.',
-    'Totes les preguntes són benvingudes. No cal tenir les respostes.',
-    'La curiositat és el nostre punt de partida.',
-    'Totes les veus i tots els coneixements hi tenen lloc.',
-    'Podem pensar diferent, però ens escoltem amb respecte.',
-    'No venim a convèncer, sinó a compartir i qüestionar.',
-    "No cal arribar a conclusions: pensar plegats ja és una manera d'avançar.",
-  ],
-
-  // Sessió nova: introducció, quatre blocs de 15 minuts i conclusions.
-  plantilla() {
-    const id = () => Math.random().toString(36).slice(2, 9);
-    const bloc = (n) => ({
-      id: id(), nom: `Bloc ${n}`, durada: 15, persona: '', recollida: '',
-      fitxes: [{ id: id(), tipus: 'pregunta', text: '', detall: '' }],
-    });
-    return {
-      format: 1,
-      activitat: 'Tertúlia Atòmica',
-      titol: 'Títol de la sessió',
-      etiqueta: 'Sessió',
-      data: '',
-      preguntesFinals: [],
-      seccions: [
-        {
-          id: id(), nom: 'Introducció', durada: 5,
-          fitxes: [
-            { id: id(), tipus: 'portada' },
-            { id: id(), tipus: 'llista', titol: 'Set principis per pensar plegats', items: [...this.principis] },
-          ],
-        },
-        bloc(1), bloc(2), bloc(3), bloc(4),
-        {
-          id: id(), nom: 'Conclusions', durada: 25,
-          fitxes: [{ id: id(), tipus: 'recollides' }],
-        },
-      ],
-    };
   },
 };

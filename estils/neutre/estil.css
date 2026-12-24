@@ -1,0 +1,17 @@
+/* Neutre: tinta sobre gris clar, amb la lletra dels títols de l'app i un sol color viu */
+[data-estil='neutre'] {
+  --p-fons: #EEF0F3;
+  --p-titol: #161A25;
+  --p-accent: #B8480C;                                 /* números i nom del bloc */
+  --p-poc: #C4310B;                                    /* l'últim minut, i el rellotge quan s'ha acabat */
+  --p-fi: #B3261E;
+  --p-text: #161A25;
+  --p-vora: #FFFFFF;
+  --p-font-titol: 'Fraunces Variable', Georgia, serif;
+  --p-pes-titol: 600;
+  --p-font-text: 'Albert Sans', sans-serif;
+  --p-font-peu: 'Fraunces Variable', Georgia, serif;
+}
+:is([data-estil='neutre'], [data-estil='neutre'] *).fons-blanc { --p-fons: #FFFFFF; }
+:is([data-estil='neutre'], [data-estil='neutre'] *).fons-taronja { --p-fons: #FF8A3D; --p-accent: #161A25; --p-poc: #8A1500; }
+:is([data-estil='neutre'], [data-estil='neutre'] *).fons-negre { --p-fons: #161A25; --p-text: #EFE8DD; --p-titol: #EFE8DD; --p-accent: #FF8A3D; --p-poc: #FF8A3D; color: #EFE8DD; }

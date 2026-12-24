@@ -1,12 +1,10 @@
-/* Estructura de la pantalla. Els colors i les fonts els posa el tema (variables --p-*). */
+/* Estructura de la pantalla. Els colors i les lletres del que es projecta els posa l'estil (--p-*, mira estils.js) a
+   cada fitxa, al rellotge i a la sorpresa; la resta (el codi, l'avís) té l'aparença de l'app. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
-body {
-  font-family: var(--p-font-text, sans-serif);
-  color: var(--p-text, #000);
-  -webkit-font-smoothing: antialiased;
-}
+body { -webkit-font-smoothing: antialiased; }
+[data-estil] { font-family: var(--p-font-text, sans-serif); color: var(--p-text, #000); }
 #escena { position: fixed; inset: 0; }
 
 .capa {
@@ -30,7 +28,7 @@ body {
   display: flex; gap: 1.6vw; align-items: baseline;
   font-size: 1.6vw; line-height: 1.2;
 }
-.franja-seccio { font-weight: 800; color: var(--p-titol); }
+.franja-seccio { font-weight: 800; color: var(--p-accent, var(--p-titol)); }
 .franja-titol { font-weight: 600; }
 
 /* Pregunta */
@@ -39,7 +37,7 @@ body {
   display: flex; flex-direction: column; justify-content: center;
 }
 .pregunta {
-  font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol);
+  font-family: var(--p-font-titol); font-weight: var(--p-pes-titol, 400); color: var(--p-titol);
   font-size: 5.6vw; line-height: 1.08; text-wrap: balance;
 }
 .pregunta-detall {
@@ -83,7 +81,7 @@ body {
   display: flex; flex-direction: column; justify-content: flex-end;
 }
 .pt-pregunta {
-  font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol);
+  font-family: var(--p-font-titol); font-weight: var(--p-pes-titol, 400); color: var(--p-titol);
   font-size: 4.4vw; line-height: 1.08; text-wrap: balance;
 }
 .pt-detall { margin-top: 1.2vw; max-width: 70vw; font-size: 1.9vw; font-weight: 600; line-height: 1.25; }
@@ -102,7 +100,7 @@ body {
   display: flex; flex-direction: column; justify-content: center;
 }
 .portada-titol {
-  font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol);
+  font-family: var(--p-font-titol); font-weight: var(--p-pes-titol, 400); color: var(--p-titol);
   font-size: 6.4vw; line-height: 1.04; text-wrap: balance;
 }
 .portada-activitat { margin-top: 3vw; font-size: 2.6vw; font-weight: 800; }
@@ -119,7 +117,7 @@ body {
   display: flex; flex-direction: column; justify-content: center;
 }
 .llista-titol, .recollides-titol {
-  font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol);
+  font-family: var(--p-font-titol); font-weight: var(--p-pes-titol, 400); color: var(--p-titol);
   font-size: 3.6vw; line-height: 1.08; margin-bottom: 3vw; text-wrap: balance;
 }
 .llista-items, .recollides-items { list-style: none; counter-reset: n; }
@@ -134,7 +132,7 @@ body {
 .recollides-items li { grid-template-columns: 1.4545em 1fr; margin-bottom: .6818em; }
 .recollides-items.dues-xifres li { grid-template-columns: 2.2em 1fr; }
 .llista-items li::before, .recollides-items li::before {
-  content: counter(n); font-family: var(--p-font-titol); color: var(--p-titol);
+  content: counter(n); font-family: var(--p-font-titol); font-weight: var(--p-pes-titol, inherit); color: var(--p-accent, var(--p-titol));
 }
 .buit { font-size: 2.5vw; font-weight: 700; line-height: 1.22; opacity: .6; }
 
@@ -157,18 +155,18 @@ body {
   font-size: 3.2vw; font-weight: 800; line-height: 1; white-space: nowrap;
 }
 
-/* La sorpresa del final del temps (la dibuixa el tema), per sobre de tot */
+/* La sorpresa del final del temps (la dibuixa l'estil), per sobre de tot */
 .sorpresa { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: var(--p-fons); transition: opacity .6s; }
 .sorpresa.surt { opacity: 0; }
 .sorpresa canvas { position: absolute; inset: 0; }
-#rellotge.fi { background: var(--p-titol); }
+#rellotge.fi { background: var(--p-fi, var(--p-titol)); }
 #rellotge.fi .viu-digits { color: #fff !important; }
 
 /* Avís per a qui munta la pantalla (no surt a pantalla completa) */
 #avis {
   position: fixed; left: 3vw; bottom: 3vw; z-index: 10; max-width: 46vw;
   padding: 1.4vw 1.8vw; background: #fff; color: #000; border: .2vw solid #000;
-  font-family: var(--p-font-text, sans-serif); font-size: 1.4vw; line-height: 1.35;
+  font-family: var(--font); font-size: 1.4vw; line-height: 1.35;
 }
 #avis p + p { margin-top: .6vw; }
 #avis.activat .avis-so { display: none; }
@@ -177,13 +175,13 @@ body {
 
 /* Pantalla d'un altre ordinador: el codi per connectar-la */
 #avis-baixa:empty { display: none; }
-.codi { position: fixed; inset: 0; z-index: 20; display: grid; align-items: center; padding: 32px max(32px, 7vw); background: var(--p-fons); color: var(--p-text); overflow: auto; }
-.codi h1 { font-family: var(--p-font-titol); font-weight: 400; color: var(--p-titol); font-size: clamp(40px, 7vw, 96px); line-height: 1.04; margin-bottom: 24px; }
-.codi label { display: block; font-size: 24px; font-weight: 700; margin-bottom: 12px; }
+.codi { position: fixed; inset: 0; z-index: 20; display: grid; align-items: center; padding: 32px max(32px, 7vw); background: var(--fons); color: var(--tinta); font-family: var(--font); overflow: auto; }
+.codi h1 { font-family: var(--font-titol); font-weight: 600; font-size: clamp(40px, 7vw, 96px); line-height: 1.04; margin-bottom: 24px; }
+.codi label { display: block; font-size: 24px; font-weight: 600; margin-bottom: 12px; }
 .codi-fila { display: flex; flex-wrap: wrap; gap: 8px; }
-.codi input { width: 7em; padding: 8px 16px; border: 1px solid #000; background: #fff; color: #000; font: 800 40px/1.2 var(--p-font-text, sans-serif); letter-spacing: .08em; }
-.codi button { padding: 8px 24px; border: 0; background: #0D0D0D; color: #fff; font: 700 20px var(--p-font-text, sans-serif); cursor: pointer; }
-.codi :focus-visible { outline: 4px solid #0D0D0D; outline-offset: 3px; }
+.codi input { width: 7em; padding: 8px 16px; border: 1px solid var(--vora-camp); border-radius: var(--radi); background: var(--fons-2); color: var(--tinta); font: 700 40px/1.2 var(--font); letter-spacing: .08em; }
+.codi button { padding: 8px 24px; border: 0; border-radius: var(--radi); background: var(--accent); color: var(--sobre-accent); font: 600 20px var(--font); cursor: pointer; }
+.codi :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 #codi-error { margin-top: 16px; width: fit-content; font-size: 18px; font-weight: 700; }
-#codi-error:not(:empty) { padding: 8px 12px; background: #fff; color: #000; }
+#codi-error:not(:empty) { padding: 8px 12px; border-radius: var(--radi-petit); background: var(--viu-suau); color: var(--viu-text); }
 .codi-ajuda { margin-top: 16px; max-width: 46ch; font-size: 16px; line-height: 1.4; }
