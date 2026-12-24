@@ -21,5 +21,5 @@
 .c-imatge img:not([hidden]) { position: relative; background: #fff; }
 .fila-afegir { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
 .barra-sessio:has(#cami-projecte:not([hidden])) .barra-titol { min-width: 8em; }
-@media (max-width: 1500px) { .pr-casa span { display: none; } .barra:has(#cami-projecte:not([hidden])) .desat:not(.fora) { max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cami-projecte { gap: 8px; } .pr-molla a { display: inline-block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; } }
+@media (max-width: 1500px) { .barra:has(#cami-projecte:not([hidden])) .desat:not(.fora) { max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cami-projecte { gap: 8px; } .pr-molla a { display: inline-block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; } }
 @media (max-width: 600px) { .avis-projecte { flex-direction: column; align-items: stretch; } .cami-projecte { flex-wrap: wrap; } }

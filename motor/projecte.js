@@ -60,7 +60,7 @@ window.PROJECTE = (() => {
       const enllac = (a, props, kids) => h('a', { ...props, href: a, onclick: (e) => { e.currentTarget.target = D.projectant() ? '_blank' : ''; }, rel: 'noopener' }, kids);
       cami.replaceChildren(
         ...(P.casa.adreca ? [
-          enllac(P.casa.adreca, { class: 'pr-casa', 'aria-label': `Inici del ${P.casa.nom}` }, [P.casa.logo && h('img', { src: `data:image/svg+xml,${encodeURIComponent(P.casa.logo)}`, alt: '', width: 28, height: 28 }), h('span', null, P.casa.nom)]),
+          enllac(P.casa.adreca, { class: 'pr-casa', 'aria-label': `Inici del ${P.casa.nom}` }, [P.casa.logo ? h('img', { src: `data:image/svg+xml,${encodeURIComponent(P.casa.logo)}`, alt: '', width: 28, height: 28 }) : h('span', null, P.casa.nom)]),
           h('nav', { class: 'segment pr-apps', 'aria-label': `Apps del ${P.casa.nom}` }, [enllac(P.casa.adreca, null, 'Projectes'), h('span', { 'aria-current': 'page' }, CONFIG.nom)]),
         ] : []),
         h('span', { class: 'pr-molla' }, ['/ ', P.torna ? enllac(P.torna, null, P.projecte.nom) : P.projecte.nom, ' /']),
