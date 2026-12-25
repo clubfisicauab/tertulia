@@ -468,7 +468,7 @@
       case 'llista': return f.titol;
       case 'recollides': return f.titol || ACTIVITAT.textos.recollides;
       case 'temporitzador': return 'Temporitzador a tota pantalla';
-      case 'lliure': return textsDe(f).sort((a, b) => b.mida - a.mida).map((e) => e.text)[0] || 'Fitxa lliure';
+      case 'lliure': return textsDe(f).sort((a, b) => b.mida - a.mida).map((e) => e.text)[0] || ((f.elements || []).some((e) => e.camp === 'titol') ? E.sessio.titol : 'Fitxa lliure');
       default: return '';
     }
   }
@@ -2138,8 +2138,9 @@
   function sessionsWeb() {
     const totes_ = new Map(WEB.publicades.map((s) => [s.id, s]));
     for (const s of WEB.servidor) totes_.set(s.id, { ...totes_.get(s.id), ...s });
-    // Per data, i les que encara no en tenen, al final.
-    return [...totes_.values()].sort((a, b) => (a.data || '9').localeCompare(b.data || '9') || a.titol.localeCompare(b.titol));
+    // Per data, i les que encara no en tenen, al final, per número («Sessió 2» abans de «Sessió 10»).
+    const nom = (s) => `${s.etiqueta || ''} ${s.titol || ''}`;
+    return [...totes_.values()].sort((a, b) => (a.data || '9').localeCompare(b.data || '9') || nom(a).localeCompare(nom(b), 'ca', { numeric: true }));
   }
   const obreWeb = (s, paper) => obre(new MagatzemXifrat(WEB.clau, s, WEB.envia), paper);
   function pintaSessions() {

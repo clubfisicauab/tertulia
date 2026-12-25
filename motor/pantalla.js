@@ -113,10 +113,14 @@
     const n = (text || '').trim().split(/\s+/).length;
     return n <= 8 ? 6.6 : n <= 14 ? 5.6 : n <= 20 ? 4.8 : n <= 28 ? 4.1 : 3.5;
   }
+  // Es mesuren les peces i no scrollHeight: les lletres gruixudes surten una mica de la seva línia, i el que sobresurt
+  // per dalt no hi compta.
   function encaixa(caixa, text, mida, minim) {
     let m = mida;
+    const costat = (n, quin) => n.getBoundingClientRect()[quin];
+    const noHiCap = () => costat(caixa.lastElementChild, 'bottom') - costat(caixa.firstElementChild, 'top') > costat(caixa, 'height') + 1;
     text.style.fontSize = m + 'vw';
-    while (caixa.scrollHeight > caixa.clientHeight + 1 && m > minim) {
+    while (noHiCap() && m > minim) {
       m *= 0.94;
       text.style.fontSize = m + 'vw';
     }
